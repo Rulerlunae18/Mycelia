@@ -10,7 +10,7 @@ const router = useRouter();
 const tabs = useTabsStore();
 const maps = ref([]);
 const query = ref('');
-const grid = ref(true);
+const grid = ref(false);
 const visibleMaps = computed(() => maps.value.filter(map => map.title.toLocaleLowerCase('uk').includes(query.value.trim().toLocaleLowerCase('uk'))));
 const title = ref('');
 const loading = ref(true);
@@ -522,5 +522,15 @@ onMounted(load);
 @media(max-width:550px){ .maps-container { padding-inline: 4px; } .list.grid { gap: 10px; } .grid .item { grid-template-columns: 62px minmax(0,1fr) auto; align-items: center; } .grid .print { grid-column: auto; width: 62px; height: 62px; } }
 .create,.grid .item { box-shadow: 0 2px 8px rgb(var(--glow-rgb) / .07); }
 .create select option { color: var(--ink); }
+.list:not(.grid) .item {
+  border-radius: 3px 12px 12px 3px;
+  border-inline-start: 2px solid rgb(var(--glow-rgb) / .45);
+  box-shadow: none;
+  background: rgb(var(--panel-rgb) / .84);
+}
+@media (min-width: 720px) {
+  .list:not(.grid) .body { display: flex; flex: 1; align-items: baseline; gap: 24px; }
+  .list:not(.grid) .when { margin-inline-start: auto; white-space: nowrap; }
+}
 </style>
  

@@ -28,6 +28,13 @@ const scene = computed(() =>
 );
 
 // Фон і акценти полотна дає тема; решта стилів іде через CSS-змінні
+const selectedBranch = computed(() => {
+  const edges = new Set();
+  const selected = props.selectedId && props.root.find(props.selectedId);
+  for (let node = selected; node?.parent; node = node.parent) edges.add(node.id);
+  return edges;
+});
+
 const canvasVars = computed(() => {
   const c = scene.value.canvas;
   return {
@@ -302,6 +309,7 @@ defineExpose({ fit, edit, toggleFullscreen });
           v-for="e in scene.edges"
           :key="e.id"
           class="edge"
+          :class="{ traced: selectedBranch.has(e.id) }"
           :d="e.d"
           :stroke="e.look.stroke"
           :stroke-opacity="e.look.opacity"
@@ -480,4 +488,5 @@ defineExpose({ fit, edit, toggleFullscreen });
 .node-tools button { display: grid; place-items: center; width: 40px; height: 40px; color: var(--text); background: transparent; border: none; cursor: pointer; }
 .node-tools button:hover { background: var(--surface-2); }
 .node-tools svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.edge.traced { stroke: var(--c-accent); stroke-opacity: 1; stroke-width: 3px; }
 </style>
