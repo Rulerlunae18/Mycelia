@@ -136,13 +136,13 @@ kbd {
 
 :root[data-mode='light'] {
   color-scheme: light;
-  --bg: #f4f1e7; --bg-rgb: 244 241 231; --halo: #e8eadb;
-  --surface: #fffcf3; --surface-2: #ecebdf; --border: #c4c8b6;
-  --deep-rgb: 249 247 237; --panel-rgb: 255 253 246;
-  --ink: #202e26; --text: #28382d; --soft: #415345; --muted: #566359;
+  --bg: #e8ede3; --bg-rgb: 232 237 227; --halo: #d7e2cf;
+  --surface: #f7f8f1; --surface-2: #dde6d8; --border: #b8c6b3;
+  --deep-rgb: 239 244 234; --panel-rgb: 247 248 241;
+  --ink: #25362c; --text: #28382d; --soft: #415345; --muted: #566359;
   --glow: #386048; --glow-rgb: 56 96 72; --glow-hi: #294e39;
   --spark: #253f31; --spark-rgb: 37 63 49; --accent-ink: #ffffff;
-  --thread-rgb: 97 111 82; --trail-rgb: 112 132 100; --danger: #913c34;
+  --thread-rgb: 97 111 82; --trail-rgb: 157 103 36; --danger: #913c34;
 }
 :root[data-mode='light'] :is(.tab.active,.item:hover,select option) { background-color: var(--surface-2); color: var(--ink); }
 :root[data-mode='light'] :is(.item:hover .name,.brand:hover,.confirm-text) { color: var(--ink); }

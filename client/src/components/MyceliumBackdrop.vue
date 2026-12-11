@@ -27,7 +27,9 @@ let modeObserver;
 
 function paintStill() {
   colors = readPalette();
-  if (props.paper) colors = { thread: '103, 118, 97', trail: '126, 102, 166', glow: '150, 124, 188', spark: '255, 255, 244' };
+  if (props.paper || document.documentElement.dataset.mode === 'light') {
+    colors = { thread: '88, 111, 82', trail: '148, 91, 28', glow: '201, 138, 49', spark: '255, 242, 194', core: '144, 88, 25' };
+  }
   still = document.createElement('canvas');
   still.width = Math.ceil(width * dpr);
   still.height = Math.ceil(height * dpr);
@@ -106,6 +108,7 @@ function draw(dt) {
     const head = pointAt(p.path, p.s);
     const glow = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, 16);
     glow.addColorStop(0, `rgba(${colors.spark}, ${0.95 * p.fade})`);
+    if (colors.core) glow.addColorStop(0.12, `rgba(${colors.core}, ${0.95 * p.fade})`);
     glow.addColorStop(0.3, `rgba(${colors.glow}, ${0.4 * p.fade})`);
     glow.addColorStop(1, `rgba(${colors.glow}, 0)`);
     ctx.fillStyle = glow;

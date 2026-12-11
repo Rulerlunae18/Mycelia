@@ -11,7 +11,7 @@ const route = useRoute();
 const bare = computed(() => !!route.meta.bare);
 // Редактор карти ширший за решту сторінок: полотну потрібне місце
 watchEffect(() => {
-  document.documentElement.dataset.mode = bare.value || !light.value ? 'dark' : 'light';
+  document.documentElement.dataset.mode = !light.value ? 'dark' : 'light';
 });
 const wide = computed(() => !!route.meta.wide);
 // перша літера пошти — для «вузла» поруч з email
