@@ -147,5 +147,5 @@ kbd {
 :root[data-mode='light'] :is(.tab.active,.item:hover,select option) { background-color: var(--surface-2); color: var(--ink); }
 :root[data-mode='light'] :is(.item:hover .name,.brand:hover,.confirm-text) { color: var(--ink); }
 :root[data-mode='light'] :is(.remove,.btn-danger,.error) { color: #85392f; }
-:root[data-mode='light'] .backdrop { opacity: .18; }
+:root[data-mode='light'] .backdrop { opacity: .75; }
 :root[data-mode='light'] :is(.wordmark,.brand,.name,.page-title) { text-shadow: none; }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from './stores/auth';
  
@@ -10,6 +10,9 @@ const route = useRoute();
 // Екрани входу й реєстрації без шапки: там головне фон і форма
 const bare = computed(() => !!route.meta.bare);
 // Редактор карти ширший за решту сторінок: полотну потрібне місце
+watchEffect(() => {
+  document.documentElement.dataset.mode = bare.value || !light.value ? 'dark' : 'light';
+});
 const wide = computed(() => !!route.meta.wide);
 // перша літера пошти — для «вузла» поруч з email
 const initial = computed(() => auth.user?.email?.[0]?.toUpperCase() ?? '');
@@ -21,7 +24,7 @@ async function logout() {
 </script>
  
 <template>
-  <Teleport to="body">
+  <Teleport v-if="!bare" to="body">
     <button class="appearance btn btn-small" :class="{ guest: bare }" :aria-label="light ? 'Темна тема' : 'Світла тема'" :title="light ? 'Темна тема' : 'Світла тема'" @click="light = !light">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
         <path v-if="light" d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/>

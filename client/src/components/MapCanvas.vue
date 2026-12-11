@@ -3,6 +3,7 @@
 // сцену збирає MapRenderer через Bridge, а компонент лише показує її у SVG
 // і відповідає за панорамування та зум.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import MyceliumBackdrop from './MyceliumBackdrop.vue';
 import { dropTarget } from '../core/dragdrop';
 import { MapRenderer } from '../core/render/MapRenderer';
 import { SvgSceneBackend } from '../core/render/SvgSceneBackend';
@@ -280,6 +281,7 @@ defineExpose({ fit, edit, toggleFullscreen });
 
 <template>
   <div ref="host" class="canvas" :class="{ linking: !!linkFrom }" data-testid="canvas" tabindex="0" :style="canvasVars" @keydown="onKeydown">
+    <MyceliumBackdrop calm embedded :paper="theme === 'paper'" />
     <svg
       class="surface"
       role="group"
@@ -425,7 +427,7 @@ defineExpose({ fit, edit, toggleFullscreen });
   box-shadow: 0 0 0 1px rgb(var(--glow-rgb) / 0.05), 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 .canvas:fullscreen { height: 100vh; border: 0; border-radius: 0; }
-.surface { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
+.surface { position: relative; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
 .surface:active { cursor: grabbing; }
 
 .link { cursor: pointer; outline: none; }

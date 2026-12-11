@@ -1,13 +1,12 @@
 import { ref, watchEffect } from 'vue';
 
-export const light = ref(false);
+export const light = ref(true);
 try {
-  light.value = localStorage.getItem('mycelia.appearance') === 'light';
+  light.value = localStorage.getItem('mycelia.appearance') !== 'dark';
 } catch { /* Storage may be unavailable in a private session. */ }
 
 watchEffect(() => {
   const mode = light.value ? 'light' : 'dark';
-  document.documentElement.dataset.mode = mode;
   try { localStorage.setItem('mycelia.appearance', mode); } catch { /* Session-only preference. */ }
 });
 

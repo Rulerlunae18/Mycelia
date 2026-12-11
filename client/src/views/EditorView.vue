@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router';
 import { light, rememberBog, usesBog } from '../appearance';
 import { ApiError } from '../api/http';
 import AttachmentPanel from '../components/AttachmentPanel.vue';
-import MyceliumBackdrop from '../components/MyceliumBackdrop.vue';
 import MapCanvas from '../components/MapCanvas.vue';
 import MapTabs from '../components/MapTabs.vue';
 import NodeItem from '../components/NodeItem.vue';
@@ -167,7 +166,6 @@ function removeSelected(id = store.selectedId) {
 </script>
 
 <template>
-  <MyceliumBackdrop calm />
   <div class="editor">
     <Teleport to="#editor-tabs" defer><MapTabs :tabs="tabs.tabs" :active-id="route.params.id" @close="closeTab" @rename="renameTab" /></Teleport>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
