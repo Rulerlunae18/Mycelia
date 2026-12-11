@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { light, rememberBog, usesBog } from '../appearance';
-import { ApiError } from '../api/http';
+import { ApiError, http } from '../api/http';
 import AttachmentPanel from '../components/AttachmentPanel.vue';
 import MapCanvas from '../components/MapCanvas.vue';
 import MapTabs from '../components/MapTabs.vue';
@@ -111,6 +111,26 @@ async function uploadFiles(nodeId, files) {
   }
 }
 
+const creatingTab = ref(false);
+
+async function createTab() {
+  if (creatingTab.value) return;
+  const origin = route.fullPath;
+  creatingTab.value = true;
+  try {
+    await run(async () => {
+      const { map } = await http.post('/maps', { title: 'Нова карта' });
+      rememberBog(map.id, true);
+      // Не перериваємо користувача, якщо він уже перейшов на іншу карту.
+      if (route.fullPath === origin) {
+        await router.push({ name: 'editor', params: { id: map.id } });
+      }
+    });
+  } finally {
+    creatingTab.value = false;
+  }
+}
+
 function closeTab(id) {
   const next = tabs.close(id);
   if (id !== route.params.id) return;
@@ -167,7 +187,7 @@ function removeSelected(id = store.selectedId) {
 
 <template>
   <div class="editor">
-    <Teleport to="#editor-tabs" defer><MapTabs :tabs="tabs.tabs" :active-id="route.params.id" @close="closeTab" @rename="renameTab" /></Teleport>
+    <Teleport to="#editor-tabs" defer><MapTabs :creating="creatingTab" @create="createTab" :tabs="tabs.tabs" :active-id="route.params.id" @close="closeTab" @rename="renameTab" /></Teleport>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
 
