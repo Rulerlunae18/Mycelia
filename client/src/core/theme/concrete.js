@@ -62,7 +62,7 @@ const DARK_MARKS = {
   priority: { low: '#8fa89a', normal: '#7aa8ff', high: '#ffb454', urgent: '#ff6b6b' },
 };
 const LIGHT_MARKS = {
-  category: { idea: '#b7791f', task: '#1f8a56', question: '#2f62d1', info: '#51697d', risk: '#c2410c', decision: '#7c3aed' },
+  category: { idea: '#905e20', task: '#1f8a56', question: '#2f62d1', info: '#51697d', risk: '#c2410c', decision: '#7c3aed' },
   priority: { low: '#64748b', normal: '#2f62d1', high: '#b45309', urgent: '#c81e1e' },
 };
 
@@ -89,9 +89,9 @@ export const ForestTheme = new PaletteTheme('forest', 'Ліс', {
   text: '#e6efe9', accent: '#7ee0a4', accentInk: '#0a1f14', edge: '#7ee0a4', link: '#f4c95d', ...DARK_MARKS,
 });
 
-export const PaperTheme = new PaletteTheme('paper', 'Папір', {
-  canvas: '#f6f1e7', dot: 'rgba(90, 70, 40, 0.14)', node: '#fffaf0', nodeBorder: '#cdbd9f',
-  text: '#2b2418', accent: '#1f6f50', accentInk: '#ffffff', edge: '#8a7a5c', link: '#b7791f', ...LIGHT_MARKS,
+export const PaperTheme = new PaletteTheme('paper', 'Шавлія та бурштин', {
+  canvas: '#e8ede3', dot: 'rgba(80, 102, 78, 0.14)', node: '#f7f8f1', nodeBorder: '#aabda5',
+  text: '#25362c', accent: '#426549', accentInk: '#ffffff', edge: '#657e62', link: '#b7791f', ...LIGHT_MARKS,
 });
 
 export const OceanTheme = new PaletteTheme('ocean', 'Океан', {

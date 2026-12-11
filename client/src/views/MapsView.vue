@@ -208,6 +208,8 @@ onMounted(load);
         :style="{ animationDelay: `${Math.min(index, 6) * 0.07}s` }"
         @keydown.esc="cancelRemove"
       >
+        <span v-if="!grid" class="stem" aria-hidden="true" />
+        <span v-if="!grid" class="stem-top" aria-hidden="true" />
         <svg class="print" viewBox="0 0 56 56" aria-hidden="true">
           <path :d="sporePrint(m.id).d" pathLength="1" />
           <circle v-for="(dot, i) in sporePrint(m.id).dots" :key="i" :cx="dot.x" :cy="dot.y" :r="dot.r" />
@@ -343,24 +345,19 @@ onMounted(load);
   position: relative; list-style: none; margin: 0; padding: 0 0 0 var(--pad);
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; /* minmax(0,…): довга назва не розпирає список */
 }
-/* нитка тягнеться від форми вниз і розчиняється */
-.list::before {
-  content: ''; position: absolute; left: calc(var(--pad) - 26px); top: -44px; bottom: 4px; width: 1px;
-  background: linear-gradient(rgb(var(--glow-rgb) / 0.5) 0%, rgb(var(--glow-rgb) / 0.38) 80%, rgb(var(--glow-rgb) / 0));
+.archive-tools + .list { margin-top: 18px; }
+.list:not(.grid) .item:not(:last-child) .stem {
+  position: absolute;
+  left: -26px;
+  top: calc(50% - var(--curve));
+  height: calc(50% + var(--curve) + 16px);
+  border-left: 1px solid var(--line);
+  pointer-events: none;
 }
-/* по нитці час від часу біжить вогник, як на екрані входу */
-.list::after {
-  content: ''; position: absolute; left: calc(var(--pad) - 27px); top: -44px; width: 3px; height: 14px; border-radius: 2px;
-  background: linear-gradient(rgb(var(--spark-rgb) / 0), var(--spark)); box-shadow: 0 0 8px var(--glow);
-  opacity: 0; pointer-events: none;
-  animation: spark 7s ease-in 1.8s infinite;
+.list:not(.grid) .item:not(:first-child) .stem-top {
+  position: absolute; left: -26px; top: -1px; height: calc(50% - var(--curve) + 1px);
+  border-left: 1px solid var(--line); pointer-events: none;
 }
-@keyframes spark {
-  from { top: -58px; opacity: 0; }
-  6% { opacity: 1; }
-  45%, to { top: calc(100% - 40px); opacity: 0; }
-}
- 
 .item {
   position: relative; display: flex; align-items: center; gap: 16px; padding: 14px 14px 14px 14px;
   background: rgb(var(--panel-rgb) / 0.72); border: 1px solid var(--line); border-radius: 14px;
