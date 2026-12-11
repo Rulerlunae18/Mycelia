@@ -151,4 +151,15 @@ async function submit() {
     animation: none !important;
   }
 }
+.form h1 { font: 600 2.1rem/1.05 Cormorant, Georgia, serif; }
+@media (min-width: 850px) {
+  .welcome {
+    max-width: 1100px; margin-inline: auto; padding-inline: 48px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px);
+    grid-template-rows: 1fr auto auto 1fr; column-gap: clamp(40px, 8vw, 108px);
+  }
+  .wordmark { grid-area: 2 / 1; }
+  .quote { grid-area: 3 / 1; text-align: start; margin: 22px 0 0; max-width: 32ch; }
+  .form { grid-area: 2 / 2 / 4 / 3; padding: 32px; border-top: 2px solid var(--glow); }
+}
 </style>
