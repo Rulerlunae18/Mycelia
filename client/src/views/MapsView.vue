@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { rememberBog } from '../appearance';
 import { http } from '../api/http';
 import { useTabsStore } from '../stores/tabs';
 import MyceliumBackdrop from '../components/MyceliumBackdrop.vue';
@@ -8,6 +9,9 @@ import MyceliumBackdrop from '../components/MyceliumBackdrop.vue';
 const router = useRouter();
 const tabs = useTabsStore();
 const maps = ref([]);
+const query = ref('');
+const grid = ref(true);
+const visibleMaps = computed(() => maps.value.filter(map => map.title.toLocaleLowerCase('uk').includes(query.value.trim().toLocaleLowerCase('uk'))));
 const title = ref('');
 const loading = ref(true);
 const templates = ref([]); // зразки з сервера для нової карти
@@ -37,6 +41,7 @@ async function create() {
   error.value = '';
   try {
     const { map } = await http.post('/maps', { title: title.value, ...(template.value && { template: template.value }) });
+    rememberBog(map.id, true);
     router.push({ name: 'editor', params: { id: map.id } });
   } catch (err) {
     error.value = err.message;
@@ -50,6 +55,7 @@ async function remove(map) {
   try {
     await http.delete(`/maps/${map.id}`);
     maps.value = maps.value.filter((m) => m.id !== map.id);
+    rememberBog(map.id, false);
     tabs.close(map.id);
   } catch (err) {
     error.value = err.message;
@@ -186,9 +192,16 @@ onMounted(load);
       <button type="button" class="empty-cta" @click="focusTitle">Назвати першу карту</button>
     </div>
  
-    <ul v-else class="list">
+    <section v-else aria-label="Архів карт">
+      <div class="archive-tools">
+        <input v-model="query" type="search" aria-label="Пошук карт" placeholder="Знайти карту…" />
+        <button class="btn" :aria-pressed="grid" @click="grid = true">Сітка</button>
+        <button class="btn" :aria-pressed="!grid" @click="grid = false">Список</button>
+      </div>
+      <p v-if="!visibleMaps.length" role="status">Карт за цим запитом не знайдено.</p>
+      <ul class="list" :class="{ grid }">
       <li
-        v-for="(m, index) in maps"
+        v-for="(m, index) in visibleMaps"
         :key="m.id"
         class="item"
         :class="{ 'is-confirming': confirmingId === m.id }"
@@ -224,6 +237,7 @@ onMounted(load);
         </button>
       </li>
     </ul>
+    </section>
   </div>
 </template>
  
@@ -495,5 +509,18 @@ onMounted(load);
   .hypha, .item, .item::before, .item::after { transition: none; }
   .item:hover .print path { animation: none; }
 }
+.maps-container { max-width: 1120px; }
+.archive-tools { display: flex; gap: 6px; align-items: center; border-block: 1px solid var(--line); padding: 10px 0; }
+.archive-tools input { color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px; font: inherit; min-width: 0; flex: 1; }
+.archive-tools [aria-pressed=true] { background: var(--glow); color: var(--accent-ink); }
+.list.grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,225px),1fr)); gap: 18px; padding: 0 0 0 15px; }
+.grid .item { display: grid; grid-template-columns: minmax(0,1fr) auto; align-content: start; border-radius: 4px; background: var(--surface); padding: 16px; }
+.grid .print { grid-column: 1/-1; width: 132px; height: 132px; justify-self: center; border: 0; background: none; }
+.grid .name { white-space: normal; overflow-wrap: anywhere; }
+.grid .confirm { grid-column: 1/-1; flex-wrap: wrap; }
+.grid .item::before,.grid .item::after { display: none; }
+@media(max-width:550px){ .maps-container { padding-inline: 4px; } .list.grid { gap: 10px; } .grid .item { grid-template-columns: 62px minmax(0,1fr) auto; align-items: center; } .grid .print { grid-column: auto; width: 62px; height: 62px; } }
+.create,.grid .item { box-shadow: 0 2px 8px rgb(var(--glow-rgb) / .07); }
+.create select option { color: var(--ink); }
 </style>
  

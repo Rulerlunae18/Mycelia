@@ -1,14 +1,18 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from './stores/auth';
  
+import { light } from './appearance';
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
 // Екрани входу й реєстрації без шапки: там головне фон і форма
 const bare = computed(() => !!route.meta.bare);
 // Редактор карти ширший за решту сторінок: полотну потрібне місце
+watchEffect(() => {
+  document.documentElement.dataset.mode = bare.value || !light.value ? 'dark' : 'light';
+});
 const wide = computed(() => !!route.meta.wide);
 // перша літера пошти — для «вузла» поруч з email
 const initial = computed(() => auth.user?.email?.[0]?.toUpperCase() ?? '');
@@ -20,9 +24,18 @@ async function logout() {
 </script>
  
 <template>
+  <Teleport v-if="!bare" to="body">
+    <button class="appearance btn btn-small" :class="{ guest: bare }" :aria-label="light ? 'Темна тема' : 'Світла тема'" :title="light ? 'Темна тема' : 'Світла тема'" @click="light = !light">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path v-if="light" d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/>
+        <g v-else><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g>
+      </svg>
+    </button>
+  </Teleport>
   <header v-if="!bare" class="topbar" :class="{ wide }">
     <div class="bar">
       <RouterLink to="/maps" class="brand">Mycelia</RouterLink>
+      <div v-if="wide" id="editor-tabs" />
       <div v-if="auth.user" class="user">
         <span class="email">{{ auth.user.email }}</span>
         <span class="node" :title="auth.user.email" aria-hidden="true">{{ initial }}</span>
@@ -114,5 +127,14 @@ async function logout() {
   .topbar::after { display: none; animation: none; }
   .brand, .logout { transition: none; }
 }
+.appearance { position: fixed; z-index: 5; top: 8px; right: 12px; width: 40px; height: 40px; background: var(--surface); }
+.topbar .bar { height: 56px; max-width: none; padding: 0 64px 0 20px; }
+.page.wide { max-width: none; padding: 0; }
+.page:not(.wide) { max-width: 1160px; }
+
+#editor-tabs { flex: 1; min-width: 0; padding-inline: clamp(4px,2vw,28px); }
+#editor-tabs :deep(.tabs) { flex-wrap: nowrap; overflow-x: auto; margin: 0; }
+#editor-tabs :deep(.tab) { flex: 0 0 auto; max-width: min(240px,40vw); }
+@media(max-width:700px) { .wide .email,.wide .node { display: none; } .wide .bar { padding-left: 6px; gap: 2px; } .wide .brand { font-size: 1.3rem; } .wide .logout { padding-inline: 6px; } }
 </style>
  

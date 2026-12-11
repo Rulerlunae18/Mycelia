@@ -1,4 +1,4 @@
-import { BerryTheme, EywaTheme, ForestTheme, OceanTheme, PaperTheme } from './concrete.js';
+import { BogTheme, BerryTheme, EywaTheme, ForestTheme, OceanTheme, PaperTheme } from './concrete.js';
 
 // Реєстр: додати тему означає написати палітру і один рядок тут
 export const THEMES = {
@@ -13,6 +13,6 @@ export const THEME_NAMES = Object.keys(THEMES); // збігається з THEME
 export const DEFAULT_THEME = 'eywa';
 
 // Невідома назва (наприклад, «default» зі старих карт) дає тему за замовчуванням
-export const getTheme = (name) => THEMES[name] ?? THEMES[DEFAULT_THEME];
+export const getTheme = (name) => name === BogTheme.name ? BogTheme : THEMES[name] ?? THEMES[DEFAULT_THEME];
 
 export { ThemeFactory } from './ThemeFactory.js';

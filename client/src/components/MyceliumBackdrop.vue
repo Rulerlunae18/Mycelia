@@ -1,9 +1,9 @@
 <script setup>
 // Фон екрана входу: нитки грибниці й світлові імпульси, що біжать по них від коренів до кінчиків.
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 // calm: тихіший фон для робочих екранів (менше імпульсів, ледь помітні нитки)
-const props = defineProps({ calm: { type: Boolean, default: false } });
+const props = defineProps({ calm: Boolean, embedded: Boolean, paper: Boolean });
 import { growNetwork, makeRng, pickRoute, pointAt } from '../core/mycelium';
 import { readPalette } from '../core/palette';
 
@@ -22,10 +22,12 @@ const rng = makeRng(Date.now() % 100000);
 const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Кольори з палітри (style.css), зчитуються при кожній перебудові полотна
-let colors = readPalette();
+let colors;
+let modeObserver;
 
 function paintStill() {
   colors = readPalette();
+  if (props.paper) colors = { thread: '103, 118, 97', trail: '126, 102, 166', glow: '150, 124, 188', spark: '255, 255, 244' };
   still = document.createElement('canvas');
   still.width = Math.ceil(width * dpr);
   still.height = Math.ceil(height * dpr);
@@ -41,7 +43,7 @@ function paintStill() {
       g.moveTo(p.x, p.y);
       g.lineTo(n.x, n.y);
     }
-    g.strokeStyle = `rgba(${colors.thread}, ${0.2 - gen * 0.033})`;
+    g.strokeStyle = `rgba(${colors.thread}, ${(props.embedded ? 0.32 : 0.27) - gen * 0.035})`;
     g.lineWidth = Math.max(0.6, 1.9 - gen * 0.38);
     g.stroke();
   }
@@ -59,6 +61,10 @@ function rebuild() {
   nodes = growNetwork({ width, height, seed: 11, maxNodes: Math.min(2600, Math.round((width * height) / 450)) });
   paintStill();
   pulses = [];
+  if (!reduced) {
+    spawn();
+    for (const pulse of pulses) pulse.s = pulse.path.length * 0.35;
+  }
   draw(0);
 }
 
@@ -78,7 +84,7 @@ function draw(dt) {
   const wanted = props.calm ? 2 : Math.min(12, Math.max(4, Math.round(width / 130)));
   if (pulses.length < wanted && rng() < dt * 1.6) spawn();
 
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = 'source-over';
   ctx.lineCap = 'round';
   pulses = pulses.filter((p) => {
     p.s += p.speed * dt;
@@ -118,9 +124,18 @@ function frame(now) {
   raf = requestAnimationFrame(frame);
 }
 
+function recolor() {
+  if (!still) return;
+  paintStill();
+  draw(0);
+}
+watch(() => props.paper, recolor, { flush: 'post' });
+
 onMounted(() => {
   if (!canvas.value?.getContext || !document.createElement('canvas').getContext('2d')) return; // jsdom і старі браузери
   rebuild();
+  modeObserver = new MutationObserver(recolor);
+  modeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode', 'data-palette'] });
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(rebuild, 150); });
     observer.observe(canvas.value);
@@ -131,11 +146,12 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(raf);
   clearTimeout(resizeTimer);
   observer?.disconnect();
+  modeObserver?.disconnect();
 });
 </script>
 
 <template>
-  <canvas ref="canvas" class="backdrop" :class="{ calm }" aria-hidden="true" />
+  <canvas ref="canvas" class="backdrop" :class="{ calm, embedded }" aria-hidden="true" />
 </template>
 
 <style scoped>
@@ -144,7 +160,8 @@ onBeforeUnmount(() => {
   animation: grow-in 1.6s ease-out both;
 }
 /* на робочих екранах фон лише натякає на грибницю: не відволікає від карти */
-.backdrop.calm { opacity: 0.5; animation: none; }
+.backdrop.calm { opacity: .8; animation: none; }
+.backdrop.embedded { position: absolute; mask-image: radial-gradient(ellipse at center, transparent 4%, #0009 50%, black 82%); }
 @keyframes grow-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .backdrop { animation: none; } }
 </style>
