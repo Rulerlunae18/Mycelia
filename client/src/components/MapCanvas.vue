@@ -193,6 +193,19 @@ function zoomButton(factor) {
 // ---- правка тексту на полотні ----
 // Поле вводу лежить поверх SVG (звичайний HTML-input зручніший за foreignObject:
 // працюють IME, виділення, автозаповнення), позицію рахуємо з прямокутника вузла.
+const actionsPosition = computed(() => {
+  const rect = rectsById.value.get(props.selectedId);
+  if (!rect) return null;
+  const { scale, tx, ty } = view.value;
+  const center = tx + (rect.x + rect.width / 2) * scale;
+  const top = ty + rect.y * scale;
+  const bottom = top + rect.height * scale;
+  if (bottom < 0 || top > size.value.height || center < 0 || center > size.value.width) return null;
+  return {
+    left: Math.min(size.value.width - 66, Math.max(66, center)) + 'px',
+    top: (top >= 52 ? top - 50 : bottom + 4) + 'px',
+  };
+});
 const editing = ref(null); // { id, text }
 const editBox = computed(() => {
   if (!editing.value) return null;
@@ -384,6 +397,11 @@ defineExpose({ fit, edit, toggleFullscreen });
       @blur="commitEdit"
     />
 
+    <div v-if="actionsPosition && !editing && !carry?.active && !linkFrom" class="node-tools" @keydown.stop :style="actionsPosition" role="group" aria-label="Дії з вузлом">
+      <button aria-label="Редагувати текст" title="Редагувати текст" @click="edit(selectedId)"><svg viewBox="0 0 24 24"><path d="m4 16 12-12 4 4L8 20H4z"/></svg></button>
+      <button aria-label="Додати вкладений вузол" title="Додати вкладений вузол" @click="emit('add-child', selectedId)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button aria-label="Створити зв’язок" title="Створити зв’язок" @click="emit('start-link', selectedId)"><svg viewBox="0 0 24 24"><path d="m9 15 6-6M8 11l-3 3a4 4 0 0 0 5 6l4-4m2-3 3-3a4 4 0 0 0-5-6l-4 4"/></svg></button>
+    </div>
     <div class="controls" role="group" aria-label="Масштаб">
       <button class="btn btn-small" aria-label="Зменшити" @click="zoomButton(1 / 1.25)">−</button>
       <button class="btn btn-small" aria-label="Збільшити" @click="zoomButton(1.25)">＋</button>
@@ -456,4 +474,8 @@ defineExpose({ fit, edit, toggleFullscreen });
   position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; padding: 6px;
   background: rgb(var(--deep-rgb) / 0.72); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 14px;
 }
+.node-tools { position: absolute; transform: translateX(-50%); display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 3px 12px #0002; }
+.node-tools button { display: grid; place-items: center; width: 40px; height: 40px; color: var(--text); background: transparent; border: none; cursor: pointer; }
+.node-tools button:hover { background: var(--surface-2); }
+.node-tools svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 </style>

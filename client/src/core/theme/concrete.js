@@ -67,6 +67,11 @@ const LIGHT_MARKS = {
 };
 
 // «Ейва»: нічна Пандора. Бірюзове світіння вузлів і неоново-рожеві зв'язки, як флора, що світиться в темряві.
+export const BogTheme = new PaletteTheme('bog', 'Болото', {
+  canvas: '#0a0713', dot: 'rgba(185,140,255,.14)', node: '#1c1432', nodeBorder: '#6b5388',
+  text: '#f3eaff', accent: '#b98cff', accentInk: '#14062a', edge: '#9c82b8', link: '#91d6b4', ...DARK_MARKS,
+});
+
 export const EywaTheme = new PaletteTheme('eywa', 'Ейва', {
   canvas: '#060d1a', dot: 'rgba(61, 245, 224, 0.13)', node: '#0c1b30', nodeBorder: '#1f4d63',
   text: '#e3f9fc', accent: '#3df5e0', accentInk: '#021a1c', edge: '#2aa8b5', link: '#ff6bd6', ...DARK_MARKS,

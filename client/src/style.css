@@ -29,7 +29,7 @@
   --glass: rgb(var(--panel-rgb) / 0.78);
   --radius: 12px;
   --serif: Cormorant, Georgia, serif;
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: "Onest Variable", system-ui, -apple-system, 'Segoe UI', sans-serif;
   color-scheme: dark;
 }
 
@@ -133,3 +133,19 @@ kbd {
 
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; } }
+
+:root[data-mode='light'] {
+  color-scheme: light;
+  --bg: #f4f1e7; --bg-rgb: 244 241 231; --halo: #e8eadb;
+  --surface: #fffcf3; --surface-2: #ecebdf; --border: #c4c8b6;
+  --deep-rgb: 249 247 237; --panel-rgb: 255 253 246;
+  --ink: #202e26; --text: #28382d; --soft: #415345; --muted: #566359;
+  --glow: #386048; --glow-rgb: 56 96 72; --glow-hi: #294e39;
+  --spark: #253f31; --spark-rgb: 37 63 49; --accent-ink: #ffffff;
+  --thread-rgb: 97 111 82; --trail-rgb: 112 132 100; --danger: #913c34;
+}
+:root[data-mode='light'] :is(.tab.active,.item:hover,select option) { background-color: var(--surface-2); color: var(--ink); }
+:root[data-mode='light'] :is(.item:hover .name,.brand:hover,.confirm-text) { color: var(--ink); }
+:root[data-mode='light'] :is(.remove,.btn-danger,.error) { color: #85392f; }
+:root[data-mode='light'] .backdrop { opacity: .18; }
+:root[data-mode='light'] :is(.wordmark,.brand,.name,.page-title) { text-shadow: none; }

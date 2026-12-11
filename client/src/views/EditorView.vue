@@ -1,6 +1,7 @@
 <script setup>
-import { nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { light, rememberBog, usesBog } from '../appearance';
 import { ApiError } from '../api/http';
 import AttachmentPanel from '../components/AttachmentPanel.vue';
 import MyceliumBackdrop from '../components/MyceliumBackdrop.vue';
@@ -20,6 +21,22 @@ const router = useRouter();
 const store = useMapEditorStore();
 const tabs = useTabsStore();
 const error = ref('');
+const bog = ref(false);
+watch(() => store.map?.id, id => { bog.value = usesBog(id); }, { immediate: true });
+const canvasTheme = computed(() => light.value ? 'paper' : bog.value ? 'bog' : store.theme);
+function chooseTheme(name) {
+  run(async () => {
+    if (name !== 'bog') await store.setTheme(name);
+    bog.value = name === 'bog';
+    rememberBog(store.map.id, bog.value);
+    if (name !== 'paper') light.value = false;
+  });
+}
+const optionsOpen = ref(false);
+const structureOpen = ref(false);
+const inspectorOpen = ref(true);
+const helpOpen = ref(false);
+watch(() => store.selectedId, id => { if (id) inspectorOpen.value = true; });
 const canvas = ref(null);
 const uploading = ref(false);
 const linkFrom = ref(null); // режим зв'язку: вузол-початок, поки не вибрано ціль
@@ -113,7 +130,7 @@ async function exportAs(kind) {
   const title = store.map.title;
   if (kind === 'md') return download(new Blob([toMarkdown(store.root, { links: store.links })], { type: 'text/markdown;charset=utf-8' }), fileName(title, 'md'));
   const svg = renderSvg(store.root, {
-    layout: store.layout, theme: store.theme, boundaries: store.boundaries, attachmentCounts: store.attachmentCounts, links: store.links,
+    layout: store.layout, theme: canvasTheme.value, boundaries: store.boundaries, attachmentCounts: store.attachmentCounts, links: store.links,
   });
   if (kind === 'svg') return download(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), fileName(title, 'svg'));
   return download(await svgToPng(svg), fileName(title, 'png'));
@@ -152,17 +169,17 @@ function removeSelected(id = store.selectedId) {
 <template>
   <MyceliumBackdrop calm />
   <div class="editor">
-    <MapTabs :tabs="tabs.tabs" :active-id="route.params.id" @close="closeTab" @rename="renameTab" />
+    <Teleport to="#editor-tabs" defer><MapTabs :tabs="tabs.tabs" :active-id="route.params.id" @close="closeTab" @rename="renameTab" /></Teleport>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
 
     <template v-if="store.map">
-      <header class="head">
-        <h1 class="title">{{ store.map.title }}</h1>
-        <p class="count">{{ store.root?.size() }} вузлів</p>
-      </header>
-
       <div class="deck card" role="toolbar" aria-label="Налаштування карти">
+        <button class="btn btn-small" :aria-expanded="structureOpen" @click="structureOpen = !structureOpen">Структура</button>
+        <button v-if="store.selected" class="btn btn-small" :aria-expanded="inspectorOpen" @click="inspectorOpen = !inspectorOpen">Властивості</button>
+        <button class="btn btn-small" aria-label="Гарячі клавіші" :aria-expanded="helpOpen" @click="helpOpen = !helpOpen">?</button>
+        <button class="btn btn-small options-trigger" :aria-expanded="optionsOpen" @click="optionsOpen = !optionsOpen">Інструменти</button>
+        <div class="options" :class="{ expanded: optionsOpen }">
         <div class="seg" role="group" aria-label="Розкладка">
           <button
             v-for="name in LAYOUT_NAMES"
@@ -176,7 +193,8 @@ function removeSelected(id = store.selectedId) {
 
         <label class="theme">
           <span class="muted">Тема</span>
-          <select :value="store.theme" aria-label="Тема" @change="run(() => store.setTheme($event.target.value))">
+          <select :value="canvasTheme" aria-label="Тема" @change="chooseTheme($event.target.value)">
+            <option value="bog">Болото</option>
             <option v-for="name in THEME_NAMES" :key="name" :value="name">{{ THEMES[name].label }}</option>
           </select>
         </label>
@@ -187,6 +205,7 @@ function removeSelected(id = store.selectedId) {
           <button class="btn btn-small" title="Зберегти структуру карти як текст" @click="run(() => exportAs('md'))">⤓ Markdown</button>
         </div>
 
+        </div>
         <div class="seg history" role="group" aria-label="Історія">
           <button
             class="btn btn-small" :disabled="!store.historyState.canUndo"
@@ -201,6 +220,43 @@ function removeSelected(id = store.selectedId) {
         </div>
       </div>
 
+      <MapCanvas
+        v-if="store.root"
+        ref="canvas"
+        :root="store.root"
+        :layout="store.layout"
+        :theme="canvasTheme"
+        :boundaries="store.boundaries"
+        :attachment-counts="store.attachmentCounts"
+        :selected-id="store.selectedId"
+        :links="store.links"
+        :selected-link-id="store.selectedLinkId"
+        :link-from="linkFrom"
+        @select="onSelect"
+        @select-link="store.selectLink"
+        @pick="pickTarget"
+        @start-link="startLink"
+        @cancel-link="linkFrom = null"
+        @remove-link="(id) => run(() => store.removeLink(id))"
+        @toggle="(id) => run(() => store.toggleCollapsed(id))"
+        @rename="({ id, text }) => run(() => store.rename(id, text))"
+        @add-child="addChild"
+        @add-sibling="addSibling"
+        @remove="removeSelected"
+        @copy="copyNode"
+        @cut="cutNode"
+        @paste="pasteNode"
+        @undo="run(() => store.undo())"
+        @redo="run(() => store.redo())"
+        @move="({ id, parentId, index }) => run(() => store.moveAndReveal(id, parentId, index))"
+      />
+      <p v-if="helpOpen" class="hint">
+        Колесо миші: масштаб · перетягни фон, щоб посунути карту · подвійний клік по вузлу згортає і розгортає гілку · тягни вузол на середину іншого, щоб зробити його дитиною, або на край, щоб змінити порядок.
+        <br />Клавіші: <kbd>Tab</kbd> вкладений · <kbd>Enter</kbd> сусід · <kbd>F2</kbd> текст · <kbd>F</kbd> на весь екран · <kbd>L</kbd> зв'язати з іншим вузлом · <kbd>Delete</kbd> видалити · <kbd>Esc</kbd> зняти виділення · <kbd>Ctrl+C</kbd> <kbd>Ctrl+X</kbd> <kbd>Ctrl+V</kbd> копіювати, вирізати, вставити гілку · <kbd>Ctrl+Z</kbd> скасувати · <kbd>Ctrl+Shift+Z</kbd> повторити.
+      </p>
+
+      <aside v-show="(store.selected && inspectorOpen) || store.selectedLink || linkFrom" class="inspector" aria-label="Властивості">
+        <button v-if="store.selected && !linkFrom" class="btn btn-small dismiss" @click="inspectorOpen = false">Згорнути</button>
       <div class="pick card" :class="{ idle: !store.selected && !store.selectedLink && !linkFrom }" aria-label="Вибраний вузол">
         <template v-if="linkFrom">
           <span class="chip" :title="textOf(linkFrom)">{{ textOf(linkFrom) }}</span>
@@ -255,41 +311,6 @@ function removeSelected(id = store.selectedId) {
         <span v-else class="hintline">Клацни вузол на карті, щоб змінити його, додати значок, нотатку чи файл.</span>
       </div>
 
-      <MapCanvas
-        v-if="store.root"
-        ref="canvas"
-        :root="store.root"
-        :layout="store.layout"
-        :theme="store.theme"
-        :boundaries="store.boundaries"
-        :attachment-counts="store.attachmentCounts"
-        :selected-id="store.selectedId"
-        :links="store.links"
-        :selected-link-id="store.selectedLinkId"
-        :link-from="linkFrom"
-        @select="onSelect"
-        @select-link="store.selectLink"
-        @pick="pickTarget"
-        @start-link="startLink"
-        @cancel-link="linkFrom = null"
-        @remove-link="(id) => run(() => store.removeLink(id))"
-        @toggle="(id) => run(() => store.toggleCollapsed(id))"
-        @rename="({ id, text }) => run(() => store.rename(id, text))"
-        @add-child="addChild"
-        @add-sibling="addSibling"
-        @remove="removeSelected"
-        @copy="copyNode"
-        @cut="cutNode"
-        @paste="pasteNode"
-        @undo="run(() => store.undo())"
-        @redo="run(() => store.redo())"
-        @move="({ id, parentId, index }) => run(() => store.moveAndReveal(id, parentId, index))"
-      />
-      <p class="hint">
-        Колесо миші: масштаб · перетягни фон, щоб посунути карту · подвійний клік по вузлу згортає і розгортає гілку · тягни вузол на середину іншого, щоб зробити його дитиною, або на край, щоб змінити порядок.
-        <br />Клавіші: <kbd>Tab</kbd> вкладений · <kbd>Enter</kbd> сусід · <kbd>F2</kbd> текст · <kbd>F</kbd> на весь екран · <kbd>L</kbd> зв'язати з іншим вузлом · <kbd>Delete</kbd> видалити · <kbd>Esc</kbd> зняти виділення · <kbd>Ctrl+C</kbd> <kbd>Ctrl+X</kbd> <kbd>Ctrl+V</kbd> копіювати, вирізати, вставити гілку · <kbd>Ctrl+Z</kbd> скасувати · <kbd>Ctrl+Shift+Z</kbd> повторити.
-      </p>
-
       <div v-if="store.selected && store.map" class="panels">
         <NotePanel
           :node-id="store.selectedId"
@@ -307,6 +328,8 @@ function removeSelected(id = store.selectedId) {
         />
       </div>
 
+      </aside>
+      <aside v-if="structureOpen" class="structure" aria-label="Навігація картою">
       <details v-if="store.boundaries.length" class="card outline" open>
         <summary>Області <span class="muted">{{ store.boundaries.length }}</span></summary>
         <ul class="areas">
@@ -341,11 +364,12 @@ function removeSelected(id = store.selectedId) {
         </ul>
       </details>
 
-      <details class="card outline">
+      <details class="card outline" open>
         <summary>Структура <span class="muted">змінити текст вузлів списком</span></summary>
         <ul class="tree"><NodeItem v-if="store.root" :node="store.root" /></ul>
         <p class="muted note">Клацни на текст, щоб змінити (Enter: зберегти, Esc: скасувати).</p>
       </details>
+      </aside>
     </template>
   </div>
 </template>
@@ -411,4 +435,31 @@ function removeSelected(id = store.selectedId) {
 .link-ends:hover, .areas li.current .link-ends { border-color: var(--glow); box-shadow: 0 0 10px rgb(var(--glow-rgb) / 0.25); }
 .tree { margin: 12px 0 0; padding: 0; }
 .note { margin: 16px 0 0; font-size: 0.875rem; }
+.editor { height: calc(100dvh - 56px); padding: 0; display: flex; flex-direction: column; isolation: isolate; }
+.editor :deep(.tabs) { flex-wrap: nowrap; overflow-x: auto; margin: 0; padding: 5px 12px; background: var(--surface); }
+.deck { flex-wrap: nowrap; flex: none; overflow-x: auto; white-space: nowrap; margin: 0; border-radius: 0; padding: 6px 12px; background: var(--surface); gap: 8px; }
+.deck > * { flex-shrink: 0; }
+.editor :deep(.canvas) { flex: 1; min-height: 0; border-radius: 0; border: 0; box-shadow: none; }
+.inspector,.structure,.hint { position: absolute; z-index: 2; top: 60px; right: 12px; width: min(340px, 92vw); max-height: calc(100% - 175px); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; box-shadow: 0 8px 32px #0002; }
+.structure { left: 12px; right: auto; z-index: 3; }
+.hint { z-index: 4; left: 50%; transform: translateX(-50%); margin: 0; color: var(--text); }
+.inspector .pick,.structure .outline,.inspector .panels :deep(.card) { box-shadow: none; border: 0; border-radius: 0; background: none; margin: 0; padding: 10px 0; }
+.inspector .panels { display: grid; grid-template-columns: minmax(0,1fr); margin: 0; }
+.dismiss { display: block; margin-left: auto; }
+.acts { margin: 0; }
+@media(max-width:700px) {
+ .inspector { inset: auto 0 0; width: 100%; max-height: 40%; border-radius: 16px 16px 0 0; padding: 10px 16px max(12px,env(safe-area-inset-bottom)); }
+ .editor:has(.inspector:not([style*="display: none"])) :deep(.controls) { top: 8px; bottom: auto; }
+ .deck .btn,.inspector .btn { min-height: 40px; }
+}
+.options { display: flex; align-items: center; gap: 10px; flex: 1; }
+.options-trigger { display: none; }
+@media(max-width:850px) {
+  .options-trigger { display: inline-flex; }
+  .deck { gap: 4px; }
+  .deck .btn-small { padding-inline: 7px; }
+  .options { display: none; }
+  .options.expanded { position: absolute; z-index: 5; display: grid; justify-items: start; top: 56px; right: 8px; background: var(--surface); border: 1px solid var(--line); padding: 12px; border-radius: 8px; box-shadow: 0 6px 20px #0002; }
+  .options .exports { margin: 0; }
+}
 </style>

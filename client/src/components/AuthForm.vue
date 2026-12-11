@@ -79,7 +79,7 @@ async function submit() {
   animation: fadeInUp 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .field label {
-  color: #e0e0e0;
+  color: var(--text);
   display: block;
   margin-bottom: 6px;
 }
@@ -87,7 +87,7 @@ async function submit() {
   width: 100%;
   background: rgb(var(--deep-rgb) / 0.4);
   border: 1px solid rgb(var(--glow-rgb) / 0.2);
-  color: #fff;
+  color: var(--ink);
   padding: 10px 12px;
   border-radius: 8px;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -112,14 +112,14 @@ async function submit() {
 .quote {
   margin: 35px 0 35px; max-width: 50ch; text-align: center;
   font-family: Cormorant, Georgia, serif; font-style: italic; font-weight: 500; font-size: clamp(1.2rem, 2.6vw, 1.5rem);
-  line-height: 1.35; color: #e0e0e0;
+  line-height: 1.35; color: var(--text);
   animation: fadeInUp 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   animation-delay: 0.2s;
 }
 .form {
   width: 100%; max-width: 420px;
   background: rgb(var(--panel-rgb) / 0.78); backdrop-filter: blur(10px);
-  box-shadow: 0 0 0 1px rgb(var(--glow-rgb) / 0.25), 0 24px 60px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 1px rgb(var(--glow-rgb) / 0.25), 0 10px 36px rgb(var(--glow-rgb) / .10);
   animation: fadeInUp 1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   animation-delay: 0.4s;
 }
