@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createNodeSchema, moveNodeSchema, parse, restoreNodesSchema, updateNodeSchema } from '../validation.js';
+import { createNodeSchema, moveNodeSchema, parse, positionsSchema, restoreNodesSchema, updateNodeSchema } from '../validation.js';
 
 // Монтується на /api/maps/:mapId/nodes
 export function nodeRoutes({ nodeService, requireAuth }) {
@@ -20,6 +20,16 @@ export function nodeRoutes({ nodeService, requireAuth }) {
     try {
       const { nodes } = parse(restoreNodesSchema, req.body);
       res.status(201).json(await nodeService.restore(req.userId, req.params.mapId, nodes));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/positions', async (req, res, next) => {
+    try {
+      const data = parse(positionsSchema, req.body);
+      await nodeService.position(req.userId, req.params.mapId, data);
+      res.sendStatus(204);
     } catch (err) {
       next(err);
     }

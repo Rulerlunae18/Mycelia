@@ -1,4 +1,5 @@
 import { bilateralLayout } from './bilateral.js';
+import { freeLayout } from './free.js';
 import { radialLayout } from './radial.js';
 import { DEFAULT_OPTIONS, normalize } from './shared.js';
 import { treeLayout } from './tree.js';
@@ -10,6 +11,7 @@ export const LAYOUTS = {
   [radialLayout.name]: radialLayout,
   [treeLayout.name]: treeLayout,
   [bilateralLayout.name]: bilateralLayout,
+  [freeLayout.name]: freeLayout,
 };
 
 export const LAYOUT_NAMES = Object.keys(LAYOUTS); // збігається з LAYOUTS на сервері
@@ -22,7 +24,7 @@ export function getLayoutStrategy(name) {
 }
 
 // Контекст патерна: тримає поточну стратегію, дозволяє міняти її на льоту
-// і приводить результат до зручного вигляду (додатні координати, розмір полотна).
+// і приводить результат до зручного вигляду (межі карти, розмір полотна).
 export class LayoutContext {
   constructor(name = DEFAULT_LAYOUT, options = {}) {
     this.options = { ...DEFAULT_OPTIONS, ...options };
@@ -38,9 +40,9 @@ export class LayoutContext {
     return this.strategy.name;
   }
 
-  compute(root) {
-    const rects = this.strategy.compute(root, this.options);
-    return normalize(rects, this.options.padding);
+  compute(root, preview) {
+    const rects = this.strategy.compute(root, { ...this.options, preview });
+    return normalize(rects, this.options.padding, this.strategy.preserveOrigin);
   }
 }
 

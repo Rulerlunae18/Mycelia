@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { light, rememberBog, usesBog } from '../appearance';
+import { mode } from '../appearance';
 import { ApiError, http } from '../api/http';
 import AttachmentPanel from '../components/AttachmentPanel.vue';
 import MapCanvas from '../components/MapCanvas.vue';
@@ -11,7 +11,7 @@ import NotePanel from '../components/NotePanel.vue';
 import { download, fileName, renderSvg, svgToPng, toMarkdown } from '../core/export';
 import { LAYOUTS, LAYOUT_NAMES } from '../core/layout';
 import { CATEGORIES, PRIORITIES } from '../core/marks';
-import { THEMES, THEME_NAMES } from '../core/theme';
+import { APP_THEME, THEMES, THEME_NAMES } from '../core/theme';
 import { useMapEditorStore } from '../stores/mapEditor';
 import { useTabsStore } from '../stores/tabs';
 
@@ -20,17 +20,8 @@ const router = useRouter();
 const store = useMapEditorStore();
 const tabs = useTabsStore();
 const error = ref('');
-const bog = ref(false);
-watch(() => store.map?.id, id => { bog.value = usesBog(id); }, { immediate: true });
-const canvasTheme = computed(() => light.value ? 'paper' : bog.value ? 'bog' : store.theme);
-function chooseTheme(name) {
-  run(async () => {
-    if (name !== 'bog') await store.setTheme(name);
-    bog.value = name === 'bog';
-    rememberBog(store.map.id, bog.value);
-    if (name !== 'paper') light.value = false;
-  });
-}
+const deletion = ref(null);
+const deleteDialog = ref(null);
 const optionsOpen = ref(false);
 const structureOpen = ref(false);
 const inspectorOpen = ref(true);
@@ -119,8 +110,7 @@ async function createTab() {
   creatingTab.value = true;
   try {
     await run(async () => {
-      const { map } = await http.post('/maps', { title: 'Нова карта' });
-      rememberBog(map.id, true);
+      const { map } = await http.post('/maps', { title: 'Нова карта', theme: APP_THEME });
       // Не перериваємо користувача, якщо він уже перейшов на іншу карту.
       if (route.fullPath === origin) {
         await router.push({ name: 'editor', params: { id: map.id } });
@@ -149,10 +139,16 @@ async function exportAs(kind) {
   const title = store.map.title;
   if (kind === 'md') return download(new Blob([toMarkdown(store.root, { links: store.links })], { type: 'text/markdown;charset=utf-8' }), fileName(title, 'md'));
   const svg = renderSvg(store.root, {
-    layout: store.layout, theme: canvasTheme.value, boundaries: store.boundaries, attachmentCounts: store.attachmentCounts, links: store.links,
+    layout: store.layout, theme: store.theme, mode: mode.value, boundaries: store.boundaries, attachmentCounts: store.attachmentCounts, links: store.links,
   });
   if (kind === 'svg') return download(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), fileName(title, 'svg'));
   return download(await svgToPng(svg), fileName(title, 'png'));
+}
+
+async function resetPositions() {
+  await store.resetPositions();
+  await nextTick();
+  canvas.value?.fit();
 }
 
 async function run(action) {
@@ -181,7 +177,8 @@ function removeSelected(id = store.selectedId) {
   const extra = node.size() - 1;
   const text = node.text || 'без тексту';
   const message = extra > 0 ? `Видалити «${text}» разом з ${extra} вкладеними?` : `Видалити «${text}»?`;
-  if (confirm(message)) run(() => store.remove(node.id));
+  deletion.value = { id, message };
+  deleteDialog.value.showModal();
 }
 </script>
 
@@ -192,27 +189,41 @@ function removeSelected(id = store.selectedId) {
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
 
     <template v-if="store.map">
+      <dialog ref="deleteDialog" aria-labelledby="delete-question" @close="deletion = null">
+        <form method="dialog">
+          <p id="delete-question">{{ deletion?.message }}</p>
+          <button class="btn" autofocus>Скасувати</button>
+          <button class="btn btn-danger" @click="run(() => store.remove(deletion.id))">Видалити</button>
+        </form>
+      </dialog>
       <div class="deck card" role="toolbar" aria-label="Налаштування карти">
         <button class="btn btn-small" :aria-expanded="structureOpen" @click="structureOpen = !structureOpen">Структура</button>
-        <button v-if="store.selected" class="btn btn-small" :aria-expanded="inspectorOpen" @click="inspectorOpen = !inspectorOpen">Властивості</button>
+        <button v-if="store.selected" class="btn btn-small properties" :aria-expanded="inspectorOpen" @click="inspectorOpen = !inspectorOpen">Властивості</button>
         <button class="btn btn-small" aria-label="Гарячі клавіші" :aria-expanded="helpOpen" @click="helpOpen = !helpOpen">?</button>
-        <button class="btn btn-small options-trigger" :aria-expanded="optionsOpen" @click="optionsOpen = !optionsOpen">Інструменти</button>
-        <div class="options" :class="{ expanded: optionsOpen }">
-        <div class="seg" role="group" aria-label="Розкладка">
+        <div class="seg layouts" role="group" aria-label="Розкладка">
           <button
             v-for="name in LAYOUT_NAMES"
             :key="name"
             class="btn btn-small"
+            :data-layout="name"
+            :title="name === 'free' ? 'Перетягуйте вузли вільно. Shift — перемістити гілку' : undefined"
             :class="{ active: store.layout === name }"
             :aria-pressed="store.layout === name"
+            :disabled="store.savingLayout"
             @click="run(() => store.setLayout(name))"
           >{{ LAYOUTS[name].label }}</button>
         </div>
 
+        <button class="btn btn-small options-trigger" :aria-expanded="optionsOpen" @click="optionsOpen = !optionsOpen">Інструменти</button>
+        <div class="options" :class="{ expanded: optionsOpen }">
+        <button v-if="store.layout === 'free'" class="btn btn-small reset" title="Відновити двосторонню композицію" aria-label="Скинути розташування" @click="run(resetPositions)">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/>
+          </svg>Скинути
+        </button>
         <label class="theme">
           <span class="muted">Тема</span>
-          <select :value="canvasTheme" aria-label="Тема" @change="chooseTheme($event.target.value)">
-            <option value="bog">Болото</option>
+          <select :value="store.theme" :disabled="store.savingTheme" aria-label="Тема" @change="run(() => store.setTheme($event.target.value))">
             <option v-for="name in THEME_NAMES" :key="name" :value="name">{{ THEMES[name].label }}</option>
           </select>
         </label>
@@ -243,7 +254,8 @@ function removeSelected(id = store.selectedId) {
         ref="canvas"
         :root="store.root"
         :layout="store.layout"
-        :theme="canvasTheme"
+        :theme="store.theme"
+        :mode="mode"
         :boundaries="store.boundaries"
         :attachment-counts="store.attachmentCounts"
         :selected-id="store.selectedId"
@@ -266,10 +278,12 @@ function removeSelected(id = store.selectedId) {
         @paste="pasteNode"
         @undo="run(() => store.undo())"
         @redo="run(() => store.redo())"
+        @position="({ id, positions }) => run(() => store.positionNodes(id, positions))"
         @move="({ id, parentId, index }) => run(() => store.moveAndReveal(id, parentId, index))"
       />
       <p v-if="helpOpen" class="hint">
-        Колесо миші: масштаб · перетягни фон, щоб посунути карту · подвійний клік по вузлу згортає і розгортає гілку · тягни вузол на середину іншого, щоб зробити його дитиною, або на край, щоб змінити порядок.
+        Колесо миші: масштаб · перетягни фон, щоб посунути карту · подвійний клік по вузлу згортає і розгортає гілку · в автоматичних розкладках тягни вузол на середину іншого, щоб зробити його дитиною, або на край, щоб змінити порядок.
+        <br /><strong>Вільна розкладка.</strong> Перетягни будь-який вузол, навіть корінь. Щоб перемістити всю гілку, утримуй <kbd>Shift</kbd> або затримай палець на вузлі на пів секунди перед рухом. Ієрархія не зміниться. «Скинути» відновить двосторонню композицію.
         <br />Клавіші: <kbd>Tab</kbd> вкладений · <kbd>Enter</kbd> сусід · <kbd>F2</kbd> текст · <kbd>F</kbd> на весь екран · <kbd>L</kbd> зв'язати з іншим вузлом · <kbd>Delete</kbd> видалити · <kbd>Esc</kbd> зняти виділення · <kbd>Ctrl+C</kbd> <kbd>Ctrl+X</kbd> <kbd>Ctrl+V</kbd> копіювати, вирізати, вставити гілку · <kbd>Ctrl+Z</kbd> скасувати · <kbd>Ctrl+Shift+Z</kbd> повторити.
       </p>
 
@@ -384,7 +398,7 @@ function removeSelected(id = store.selectedId) {
 
       <details class="card outline" open>
         <summary>Структура <span class="muted">змінити текст вузлів списком</span></summary>
-        <ul class="tree"><NodeItem v-if="store.root" :node="store.root" /></ul>
+        <ul class="tree"><NodeItem v-if="store.root" :node="store.root" @remove="removeSelected" /></ul>
         <p class="muted note">Клацни на текст, щоб змінити (Enter: зберегти, Esc: скасувати).</p>
       </details>
       </aside>
@@ -423,6 +437,10 @@ function removeSelected(id = store.selectedId) {
 }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 
+dialog { width: min(420px, 92vw); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; }
+dialog::backdrop { background: rgb(var(--deep-rgb) / .65); backdrop-filter: blur(4px); }
+dialog .btn + .btn { margin-left: 8px; }
+.editor > :is(.notice,.error) { position: absolute; z-index: 6; top: 65px; left: 50%; transform: translateX(-50%); padding: 10px 16px; width: max-content; max-width: 90vw; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); overflow-wrap: anywhere; }
 .notice { margin: 0 0 12px; font-family: var(--serif); font-style: italic; font-size: 1.15rem; color: var(--glow); }
 .hint { margin: 14px 2px 22px; font-size: 0.85rem; line-height: 1.7; color: var(--muted); }
 
@@ -472,12 +490,42 @@ function removeSelected(id = store.selectedId) {
 }
 .options { display: flex; align-items: center; gap: 10px; flex: 1; }
 .options-trigger { display: none; }
-@media(max-width:850px) {
+@media(max-width:1180px) {
   .options-trigger { display: inline-flex; }
-  .deck { gap: 4px; }
+  .deck { gap: 4px; overflow: visible; position: relative; z-index: 5; }
   .deck .btn-small { padding-inline: 7px; }
   .options { display: none; }
-  .options.expanded { position: absolute; z-index: 5; display: grid; justify-items: start; top: 56px; right: 8px; background: var(--surface); border: 1px solid var(--line); padding: 12px; border-radius: 8px; box-shadow: 0 6px 20px #0002; }
+  .options.expanded { position: absolute; z-index: 5; display: grid; justify-items: start; max-width: calc(100vw - 16px); max-height: 65dvh; overflow: auto; top: 56px; right: 8px; background: var(--surface); border: 1px solid var(--line); padding: 12px; border-radius: 8px; box-shadow: 0 6px 20px #0002; }
   .options .exports { margin: 0; }
+  .options .seg { flex-wrap: wrap; max-width: 100%; }
+}
+@media(max-width:540px) {
+  .deck { padding: 5px 4px; flex-wrap: wrap; }
+  .deck .btn-small { font-size: 0.8rem; padding-inline: 5px; }
+  .options.expanded { top: 100%; }
+  .deck .history { margin-left: auto; }
+  .deck .history button { min-width: 30px; }
+  .deck [aria-label="Гарячі клавіші"] { min-width: 32px; }
+  .deck .layouts { gap: 1px; }
+  .deck .layouts .btn { font-size: clamp(.73rem, 3.6vw, .85rem); padding-inline: 2px; }
+}
+@media(max-width:820px) {
+  .deck { flex-wrap: wrap; }
+  .deck .history { margin-left: auto; }
+  .layouts { order: 1; width: 100%; }
+  .layouts .btn { flex: 1 0 auto; }
+  .options.expanded { top: 100%; }
+  .editor { --panel-top: 112px; }
+  .inspector,.structure,.hint { top: var(--panel-top); max-height: calc(100% - var(--panel-top) - 64px); }
+  .editor > :is(.notice,.error) { top: var(--panel-top); }
+}
+@media(max-width:700px) {
+  .inspector { top: auto; max-height: 40%; }
+}
+@media(max-width:390px) {
+  .deck:has(.properties) .btn-small { font-size: .74rem; padding-inline: 3px; }
+}
+@media(max-width:345px) {
+  .editor:has(.properties) { --panel-top: 158px; }
 }
 </style>

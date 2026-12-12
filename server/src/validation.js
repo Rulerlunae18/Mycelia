@@ -10,9 +10,9 @@ export const credentialsSchema = z.object({
     .max(72, 'Пароль занадто довгий (максимум 72 символи)'),
 });
 
-export const LAYOUTS = ['radial', 'tree', 'bilateral'];
+export const LAYOUTS = ['radial', 'tree', 'bilateral', 'free'];
 // Назви тем збігаються з THEME_NAMES клієнта (client/src/core/theme)
-export const THEMES = ['eywa', 'berry', 'forest', 'paper', 'ocean'];
+export const THEMES = ['bog', 'eywa', 'berry', 'forest', 'paper', 'ocean'];
 
 export const createMapSchema = z.object({
   title: z.string().trim().min(1, 'Назва не може бути порожньою').max(120),
@@ -42,11 +42,25 @@ const styleSchema = z
   .record(z.string().max(32), z.union([z.string().max(64), z.number(), z.boolean()]))
   .refine((v) => Object.keys(v).length <= 20, 'Забагато полів стилю');
 
+const coordinate = z.number().finite().min(-10000000).max(10000000);
+const optionalPosition = { positionX: coordinate.nullable().optional(), positionY: coordinate.nullable().optional() };
+const paired = row => typeof row.positionX === typeof row.positionY;
+const pairError = 'Потрібні обидві координати вузла';
+
+export const positionsSchema = z.object({
+  layout: z.literal('free').optional(),
+  positions: z.array(z.object({
+    id: z.string().min(1).max(64), positionX: coordinate, positionY: coordinate,
+  }).strict()).min(1).max(2000)
+    .refine(rows => new Set(rows.map(r => r.id)).size === rows.length, 'Повторний ідентифікатор вузла'),
+}).strict();
+
 export const createNodeSchema = z.object({
+  ...optionalPosition,
   parentId: z.string().min(1).max(64),
   text: nodeText.default(''),
   index: z.number().int().min(0).optional(),
-});
+}).refine(paired, pairError);
 
 export const updateNodeSchema = z
   .object({
@@ -73,8 +87,9 @@ export const restoreNodesSchema = z.object({
         category: z.enum(CATEGORIES).nullable().default(null),
         priority: z.enum(PRIORITIES).nullable().default(null),
         note: noteText.nullable().default(null),
+        ...optionalPosition,
         order: z.number().int().min(0),
-      }),
+      }).refine(paired, pairError),
     )
     .min(1)
     .max(2000),

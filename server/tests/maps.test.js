@@ -44,6 +44,8 @@ describe('карти', () => {
     const agent = await loggedInAgent(app, 'a@example.com');
     const plain = await agent.post('/api/maps').send({ title: 'Звичайна' });
     expect(plain.body.map.theme).toBe('eywa');
+    await agent.patch(`/api/maps/${plain.body.map.id}`).send({ theme: 'bog' }).expect(200);
+    expect((await agent.get(`/api/maps/${plain.body.map.id}`)).body.map.theme).toBe('bog');
     const paper = await agent.post('/api/maps').send({ title: 'Папір', theme: 'paper' });
     expect(paper.body.map.theme).toBe('paper');
     await agent.post('/api/maps').send({ title: 'x', theme: 'neon' }).expect(400);

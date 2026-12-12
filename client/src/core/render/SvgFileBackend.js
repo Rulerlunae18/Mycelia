@@ -92,12 +92,12 @@ export class SvgFileBackend {
   }
 
   end() {
-    const { width, height } = this.bounds;
+    const { width, height, x = 0, y = 0 } = this.bounds;
     const w = Math.ceil(width + MARGIN * 2);
     const h = Math.ceil(height + MARGIN * 2);
     return [
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${-MARGIN} ${-MARGIN} ${w} ${h}" font-family="${escapeXml(FONT)}">`,
-      `<rect x="${-MARGIN}" y="${-MARGIN}" width="${w}" height="${h}" fill="${escapeXml(this.canvas.background)}" />`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x - MARGIN} ${y - MARGIN} ${w} ${h}" font-family="${escapeXml(FONT)}">`,
+      `<rect x="${x - MARGIN}" y="${y - MARGIN}" width="${w}" height="${h}" fill="${escapeXml(this.canvas.background)}" />`,
       ...this.layers.boundaries,
       ...this.layers.edges,
       ...this.layers.links,

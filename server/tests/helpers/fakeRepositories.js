@@ -80,13 +80,15 @@ export class FakeMapRepository {
   }
 }
 
-function newNode({ mapId, parentId, text, order }) {
+function newNode({ mapId, parentId, text, order, positionX, positionY }) {
   return {
     id: randomUUID(),
     mapId,
     parentId,
     text,
     order,
+    positionX: positionX ?? null,
+    positionY: positionY ?? null,
     collapsed: false,
     style: null,
     category: null,
@@ -123,8 +125,8 @@ export class FakeNodeRepository {
     return full.map((n) => ({ ...n, attachments: [] }));
   }
 
-  async create({ mapId, parentId, text, order }) {
-    const node = newNode({ mapId, parentId, text, order });
+  async create({ mapId, parentId, text, order, positionX, positionY }) {
+    const node = newNode({ mapId, parentId, text, order, positionX, positionY });
     this.#map(mapId).nodes.push(node);
     return { ...node };
   }
@@ -133,6 +135,14 @@ export class FakeNodeRepository {
     const node = this.#findNode(id);
     Object.assign(node, data);
     return { ...node };
+  }
+
+  async savePositions(mapId, ownerId, positions, layout) {
+    const map = this.#map(mapId);
+    if (map.ownerId !== ownerId) throw new Error('Невірний власник карти');
+    for (const row of positions) Object.assign(map.nodes.find(n => n.id === row.id), row);
+    if (layout) map.layout = layout;
+    await this.mapRepository.touch(mapId);
   }
 
   async saveOrder(changes) {

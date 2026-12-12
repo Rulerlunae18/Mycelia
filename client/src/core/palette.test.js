@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readPalette, toCommaRgb } from './palette.js';
+import { interpolatePalette, readPalette, toCommaRgb } from './palette.js';
 
 describe('readPalette', () => {
   it('перетворює «R G B» зі змінних CSS на «R, G, B» для canvas', () => {
@@ -12,4 +12,11 @@ describe('readPalette', () => {
     const palette = readPalette((n) => (n === '--glow-rgb' ? 'червоний' : ''));
     for (const value of Object.values(palette)) expect(value).toMatch(/^\d+, \d+, \d+$/);
   });
+});
+
+it('плавно змінює відтінок імпульсу без мутації палітри', () => {
+  const start = { core: '50, 70, 90' };
+  const end = { core: '100, 40, 10' };
+  expect(interpolatePalette(start, end, 0.5)).toEqual({ core: '75, 55, 50' });
+  expect(start.core).toBe('50, 70, 90');
 });

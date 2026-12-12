@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { rememberBog } from '../appearance';
+import { APP_THEME } from '../core/theme';
+import { forgetBog } from '../appearance';
 import { http } from '../api/http';
 import { useTabsStore } from '../stores/tabs';
 import MyceliumBackdrop from '../components/MyceliumBackdrop.vue';
@@ -40,8 +41,7 @@ async function create() {
   if (!title.value.trim()) return;
   error.value = '';
   try {
-    const { map } = await http.post('/maps', { title: title.value, ...(template.value && { template: template.value }) });
-    rememberBog(map.id, true);
+    const { map } = await http.post('/maps', { title: title.value, theme: APP_THEME, ...(template.value && { template: template.value }) });
     router.push({ name: 'editor', params: { id: map.id } });
   } catch (err) {
     error.value = err.message;
@@ -55,7 +55,7 @@ async function remove(map) {
   try {
     await http.delete(`/maps/${map.id}`);
     maps.value = maps.value.filter((m) => m.id !== map.id);
-    rememberBog(map.id, false);
+    forgetBog(map.id);
     tabs.close(map.id);
   } catch (err) {
     error.value = err.message;
@@ -246,7 +246,6 @@ onMounted(load);
 <style scoped>
 .maps-container {
   --line: rgb(var(--glow-rgb) / 0.22);
-  --danger: #ff8a78;
   --pad: 38px; /* відступ списку: тут проходить «нитка» */
   --curve: 16px; /* радіус гілочки від нитки до картки */
  
@@ -317,7 +316,7 @@ onMounted(load);
   background-image: linear-gradient(45deg, transparent 50%, var(--glow) 50%), linear-gradient(135deg, var(--glow) 50%, transparent 50%);
   background-repeat: no-repeat; background-position: calc(100% - 20px) 52%, calc(100% - 15px) 52%; background-size: 5px 5px;
 }
-.create select option { background-color: var(--surface); color: #fff; }
+.create select option { background-color: var(--surface); color: var(--ink); }
  
 .submit {
   padding: 0 28px; font: inherit; font-size: 1rem; font-weight: 600; letter-spacing: 0.01em; color: var(--accent-ink);
@@ -336,7 +335,7 @@ onMounted(load);
 }
  
 .error {
-  margin: 0 0 24px; padding: 10px 12px; font-size: 0.92rem; line-height: 1.4; color: #ffc9c0;
+  margin: 0 0 24px; padding: 10px 12px; font-size: 0.92rem; line-height: 1.4; color: var(--danger);
   background: rgba(255, 110, 90, 0.1); border-left: 3px solid var(--danger); border-radius: 4px 8px 8px 4px;
 }
  
@@ -379,7 +378,7 @@ onMounted(load);
   transition: border-color 0.25s;
 }
 .item:hover {
-  border-color: rgb(var(--glow-rgb) / 0.4); background: rgba(24, 38, 31, 0.85);
+  border-color: rgb(var(--glow-rgb) / 0.4); background: var(--surface-2);
   box-shadow: 0 0 0 1px rgb(var(--glow-rgb) / 0.06), 0 14px 40px rgba(0, 0, 0, 0.4);
 }
 .item:hover::before { background: var(--glow); box-shadow: 0 0 12px var(--glow); transform: scale(1.2); }
@@ -413,18 +412,18 @@ onMounted(load);
 .name::after { content: ''; position: absolute; inset: 0; border-radius: 14px; }
 .name:focus-visible { outline: none; }
 .name:focus-visible::after { outline: 2px solid var(--glow); outline-offset: 2px; }
-.item:hover .name { color: #fff; }
+.item:hover .name { color: var(--ink); }
 .when { display: block; margin-top: 5px; font-size: 0.88rem; color: var(--soft); }
  
 /* ── Видалення ── */
 .remove {
   position: relative; z-index: 1; display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0;
-  color: #cfa8a2; background: none; border: 0; border-radius: 10px; cursor: pointer; opacity: 0.55;
+  color: var(--danger); background: none; border: 0; border-radius: 10px; cursor: pointer; opacity: 0.55;
   transition: color 0.2s, background 0.2s, opacity 0.2s;
 }
 .remove svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .item:hover .remove, .remove:focus-visible { opacity: 1; }
-.remove:hover { color: #ff9f90; background: rgba(255, 110, 90, 0.13); opacity: 1; }
+.remove:hover { color: var(--danger); background: rgba(255, 110, 90, 0.13); opacity: 1; }
 @media (hover: none) { .remove { opacity: 1; } }
  
 /* підтвердження прямо в картці, замість системного confirm() */
@@ -437,7 +436,7 @@ onMounted(load);
 }
 .confirm-text {
   margin-right: 4px; font-family: Cormorant, Georgia, serif; font-style: italic; font-weight: 500;
-  font-size: 1.25rem; color: #f2c4bc;
+  font-size: 1.25rem; color: var(--danger);
 }
 .btn {
   padding: 9px 14px; font: inherit; font-size: 0.9rem; font-weight: 600; border: 1px solid transparent; border-radius: 9px;
@@ -445,7 +444,7 @@ onMounted(load);
 }
 .btn-ghost { color: var(--soft); background: rgb(var(--glow-rgb) / 0.08); border-color: var(--line); }
 .btn-ghost:hover { background: rgb(var(--glow-rgb) / 0.16); border-color: rgb(var(--glow-rgb) / 0.45); }
-.btn-danger { color: #2a0b07; background: linear-gradient(180deg, #ffb4a6, #f0877a); }
+.btn-danger { color: var(--bg); background: var(--danger); }
 .btn-danger:hover { filter: brightness(1.07); }
  
 /* ── Завантаження і порожній стан ── */

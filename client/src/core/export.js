@@ -5,8 +5,8 @@ import { MapRenderer } from './render/MapRenderer.js';
 import { SvgFileBackend } from './render/SvgFileBackend.js';
 
 // Той самий рендерер, що малює полотно, але з бекендом, який збирає SVG-файл (Bridge)
-export function renderSvg(root, { layout, theme, boundaries = [], attachmentCounts = {}, links = [] } = {}) {
-  return new MapRenderer(new SvgFileBackend()).render(root, { layout, theme, boundaries, attachmentCounts, links });
+export function renderSvg(root, { layout, theme, mode, boundaries = [], attachmentCounts = {}, links = [] } = {}) {
+  return new MapRenderer(new SvgFileBackend()).render(root, { layout, theme, mode, boundaries, attachmentCounts, links });
 }
 
 // Ім'я файла з назви карти: без символів, заборонених у Windows, і без крапок на кінці
@@ -69,8 +69,8 @@ export function svgToPng(svg, { scale = 2 } = {}) {
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement('canvas');
-      canvas.width = Math.round(width * k);
-      canvas.height = Math.round(height * k);
+      canvas.width = Math.max(1, Math.round(width * k));
+      canvas.height = Math.max(1, Math.round(height * k));
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
       canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Не вдалося створити PNG'))), 'image/png');

@@ -20,8 +20,8 @@ export function fitTransform(bounds, viewport, margin = 24) {
   );
   return {
     scale,
-    tx: (viewport.width - bounds.width * scale) / 2,
-    ty: (viewport.height - bounds.height * scale) / 2,
+    tx: (viewport.width - bounds.width * scale) / 2 - (bounds.x ?? 0) * scale,
+    ty: (viewport.height - bounds.height * scale) / 2 - (bounds.y ?? 0) * scale,
   };
 }
 

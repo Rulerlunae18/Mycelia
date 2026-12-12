@@ -126,7 +126,7 @@ describe('SvgSceneBackend', () => {
     expect(a.inset).toBeGreaterThan(0);
     expect(b.marks).toEqual({ category: null, priority: null });
     expect(b.inset).toBe(0);
-    expect(scene.canvas.background).toBe('#f6f1e7');
+    expect(scene.canvas.background).toBe('#e8ede3');
   });
 
   it('тема змінює вигляд, а не розкладку: прямокутники ті самі', () => {

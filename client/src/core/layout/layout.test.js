@@ -167,7 +167,7 @@ describe('LayoutContext (контекст патерна Strategy)', () => {
   });
 
   it('набір розкладок збігається з тими, що приймає сервер', () => {
-    expect([...LAYOUT_NAMES].sort()).toEqual(['bilateral', 'radial', 'tree']);
+    expect([...LAYOUT_NAMES].sort()).toEqual(['bilateral', 'free', 'radial', 'tree']);
   });
 });
 

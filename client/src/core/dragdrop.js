@@ -39,3 +39,14 @@ export function dropTarget(root, rects, draggedId, point, { axis = 'y' } = {}) {
   }
   return null;
 }
+
+// Зсув у просторі карти без зміни дерева. Один знімок на жест, навіть
+// якщо рендерер перемалював усю сцену між двома подіями pointermove.
+export function spatialDrag(node, rects, branch) {
+  const start = new Map();
+  for (const n of branch ? node.walk() : [node]) {
+    const { x, y } = rects.get(n.id);
+    start.set(n.id, { x, y });
+  }
+  return (dx, dy) => new Map(Array.from(start, ([id, p]) => [id, { x: p.x + dx, y: p.y + dy }]));
+}

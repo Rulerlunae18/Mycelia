@@ -4,15 +4,17 @@
 // і відповідає за панорамування та зум.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import MyceliumBackdrop from './MyceliumBackdrop.vue';
-import { dropTarget } from '../core/dragdrop';
+import { freeRects, positionsOf } from '../core/layout/free';
+import { dropTarget, spatialDrag } from '../core/dragdrop';
 import { MapRenderer } from '../core/render/MapRenderer';
 import { SvgSceneBackend } from '../core/render/SvgSceneBackend';
-import { fitTransform, identity, panBy, zoomAt } from '../core/viewport';
+import { fitTransform, identity, MAX_SCALE, MIN_SCALE, panBy, zoomAt } from '../core/viewport';
 
 const props = defineProps({
   root: { type: Object, required: true },
   layout: { type: String, default: 'radial' },
   selectedId: { type: String, default: null },
+  mode: String,
   theme: { type: String, default: 'eywa' },
   boundaries: { type: Array, default: () => [] },
   attachmentCounts: { type: Object, default: () => ({}) },
@@ -20,11 +22,17 @@ const props = defineProps({
   selectedLinkId: { type: String, default: null },
   linkFrom: { type: String, default: null }, // вузол, від якого зараз тягнемо зв'язок
 });
-const emit = defineEmits(['select', 'toggle', 'move', 'rename', 'add-child', 'add-sibling', 'remove', 'undo', 'redo', 'copy', 'cut', 'paste', 'select-link', 'pick', 'start-link', 'cancel-link', 'remove-link']);
+const emit = defineEmits(['select', 'toggle', 'move', 'position', 'rename', 'add-child', 'add-sibling', 'remove', 'undo', 'redo', 'copy', 'cut', 'paste', 'select-link', 'pick', 'start-link', 'cancel-link', 'remove-link']);
 
+const free = computed(() => props.layout === 'free');
+const carry = ref(null);
+const preview = computed(() => {
+  const c = carry.value;
+  return c?.active && c.translate ? c.translate(c.dx, c.dy) : null;
+});
 const renderer = new MapRenderer(new SvgSceneBackend());
 const scene = computed(() =>
-  renderer.render(props.root, { layout: props.layout, selectedId: props.selectedId, theme: props.theme, boundaries: props.boundaries, attachmentCounts: props.attachmentCounts, links: props.links, selectedLinkId: props.selectedLinkId }),
+  renderer.render(props.root, { layout: props.layout, preview: preview.value, selectedId: props.selectedId, theme: props.theme, mode: props.mode, boundaries: props.boundaries, attachmentCounts: props.attachmentCounts, links: props.links, selectedLinkId: props.selectedLinkId }),
 );
 
 // Фон і акценти полотна дає тема; решта стилів іде через CSS-змінні
@@ -62,17 +70,49 @@ function fit() {
   view.value = fitTransform(scene.value.bounds, size.value);
 }
 
+// Лише камера вкладки. Позиції вузлів приходять з API незалежно від sessionStorage.
+const cameraKey = () => 'mycelia.freeView.' + props.root.id;
+function saveCamera() {
+  try {
+    sessionStorage.setItem(cameraKey(), JSON.stringify({ width: window.innerWidth, height: window.innerHeight, ...view.value }));
+  } catch { /* Сховище може бути недоступне у приватному вікні. */ }
+}
+function rememberView() {
+  if (free.value) saveCamera();
+}
+function restoreView() {
+  measure();
+  if (free.value) {
+    try {
+      const { width, height, scale, tx, ty } = JSON.parse(sessionStorage.getItem(cameraKey())) ?? {};
+      if (width === window.innerWidth && height === window.innerHeight &&
+          [tx, ty, scale].every(Number.isFinite) && scale >= MIN_SCALE && scale <= MAX_SCALE &&
+          scene.value.nodes.some(({ rect: r }) => r.x * scale + tx < size.value.width && (r.x + r.width) * scale + tx > 0 &&
+            r.y * scale + ty < size.value.height && (r.y + r.height) * scale + ty > 0)) {
+        view.value = { scale, tx, ty };
+        return;
+      }
+    } catch { /* Пошкоджені дані не заважають відкрити карту. */ }
+  }
+  fit();
+}
+
 let observer = null;
 onMounted(async () => {
   await nextTick();
   if (!host.value) return; // компонент встигли прибрати, поки чекали
-  fit();
+  restoreView();
+  window.addEventListener('pagehide', rememberView);
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(measure);
     observer.observe(host.value);
   }
 });
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+  rememberView();
+  window.removeEventListener('pagehide', rememberView);
+  observer?.disconnect();
+});
 
 // ---- повний екран: розгортаємо саме полотно, тож правка вузлів і гарячі клавіші працюють як є ----
 const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled;
@@ -93,20 +133,23 @@ onBeforeUnmount(() => document.removeEventListener?.('fullscreenchange', onFulls
 
 // Нова розкладка змінює розміри карти, тож вписуємо її заново.
 // Звичайні правки вигляд не зсувають: карта не стрибає під час редагування.
-watch(() => props.layout, () => nextTick(fit));
+watch(() => props.layout, (_, previous) => {
+  finishCarry(false);
+  if (previous === 'free') saveCamera();
+  nextTick(restoreView);
+});
 
 // ---- панорамування і зум ----
 let drag = null;
 
 function onPointerDown(e) {
-  if (e.button !== 0) return;
-  drag = { startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false };
+  if (e.button !== 0 || !e.isPrimary || carry.value) return;
+  drag = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false };
   e.currentTarget.setPointerCapture(e.pointerId);
 }
 
 // ---- перетягування вузла ----
 // carry: { id, startX, startY, dx, dy (у координатах сцени), active, drop }
-const carry = ref(null);
 let justDragged = false;
 const rectsById = computed(() => new Map(scene.value.nodes.map((n) => [n.id, n.rect])));
 
@@ -119,37 +162,48 @@ function toScene(e) {
 }
 
 function onNodeDown(e, n) {
-  if (e.button !== 0) return;
-  e.stopPropagation(); // тягнути вузол не означає панорамувати полотно
-  if (n.isRoot) return; // корінь не переміщується; клік по ньому лише вибирає
+  e.stopPropagation();
+  if (e.button !== 0 || !e.isPrimary || drag || carry.value || props.linkFrom || editing.value) return;
+  if (n.isRoot && !free.value) return;
+  // Захоплення на самому вузлі зберігає одиночний та подвійний клік,
+  // навіть коли перший рух вказівника вже за межами полотна.
+  host.value?.focus({ preventScroll: true });
+  e.currentTarget.setPointerCapture(e.pointerId);
   carry.value = {
-    id: n.id, startX: e.clientX, startY: e.clientY, start: toScene(e), dx: 0, dy: 0, active: false, drop: null,
-    svg: e.currentTarget.ownerSVGElement, pointerId: e.pointerId,
+    id: n.id, startX: e.clientX, startY: e.clientY, start: toScene(e), dx: 0, dy: 0,
+    active: false, drop: null, pointerId: e.pointerId, branch: e.shiftKey, time: e.timeStamp,
   };
-  // Указатель захоплюємо лише коли почалось справжнє перетягування: інакше браузер
-  // віддасть click і dblclick полотну замість вузла, і вибір та згортання зламаються.
 }
 
 function moveCarry(e) {
   const c = carry.value;
+  if (e.pointerId !== c.pointerId) return;
   if (!c.active && Math.hypot(e.clientX - c.startX, e.clientY - c.startY) > 5) {
+    if (free.value) {
+      const branch = c.branch || (e.pointerType === 'touch' && e.timeStamp - c.time >= 450);
+      c.translate = spatialDrag(props.root.find(c.id), freeRects(props.root), branch);
+    }
     c.active = true;
-    c.svg.setPointerCapture(c.pointerId);
   }
   if (!c.active) return;
   const p = toScene(e);
   c.dx = p.x - c.start.x;
   c.dy = p.y - c.start.y;
-  c.drop = dropTarget(props.root, rectsById.value, c.id, p, { axis: props.layout === 'tree' ? 'x' : 'y' });
+  if (!c.translate) c.drop = dropTarget(props.root, rectsById.value, c.id, p, { axis: props.layout === 'tree' ? 'x' : 'y' });
 }
 
 function finishCarry(commit) {
   const c = carry.value;
   carry.value = null;
   if (!c?.active) return;
-  justDragged = true; // браузер зараз пришле click: його ігноруємо
+  justDragged = true;
   setTimeout(() => (justDragged = false), 0);
-  if (commit && c.drop) emit('move', { id: c.id, parentId: c.drop.parentId, index: c.drop.index });
+  if (!commit) return;
+  if (c.translate) {
+    if (c.dx || c.dy) emit('position', { id: c.id, positions: positionsOf(c.translate(c.dx, c.dy)) });
+  } else if (c.drop) {
+    emit('move', { id: c.id, parentId: c.drop.parentId, index: c.drop.index });
+  }
 }
 
 function onNodeClick(id) {
@@ -174,7 +228,7 @@ const dropMark = computed(() => {
 
 function onPointerMove(e) {
   if (carry.value) return moveCarry(e);
-  if (!drag) return;
+  if (drag?.pointerId !== e.pointerId) return;
   if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 3) drag.moved = true;
   if (drag.moved) view.value = panBy(view.value, e.clientX - drag.lastX, e.clientY - drag.lastY);
   drag.lastX = e.clientX;
@@ -182,19 +236,26 @@ function onPointerMove(e) {
 }
 
 function onPointerUp(e) {
-  if (carry.value) return finishCarry(e.type === 'pointerup');
+  if (carry.value) {
+    if (carry.value.pointerId !== e.pointerId) return;
+    if (e.type === 'pointerup' && carry.value.active) moveCarry(e);
+    return finishCarry(e.type === 'pointerup');
+  }
+  if (drag?.pointerId !== e.pointerId) return;
   // Клік по порожньому місцю без перетягування знімає виділення
-  if (drag && !drag.moved) emit('select', null);
+  if (e.type === 'pointerup' && !drag.moved) emit('select', null);
   drag = null;
 }
 
 function onWheel(e) {
+  if (carry.value) return;
   const box = host.value.getBoundingClientRect();
   const delta = Math.max(-100, Math.min(100, e.deltaY));
   view.value = zoomAt(view.value, { x: e.clientX - box.left, y: e.clientY - box.top }, Math.exp(-delta * 0.0015));
 }
 
 function zoomButton(factor) {
+  if (carry.value) return;
   view.value = zoomAt(view.value, { x: size.value.width / 2, y: size.value.height / 2 }, factor);
 }
 
@@ -256,6 +317,10 @@ function cancelEdit() {
 
 // ---- гарячі клавіші (як у XMind) ----
 function onKeydown(e) {
+  if (carry.value) {
+    if (e.key === 'Escape') finishCarry(false);
+    return;
+  }
   if (editing.value) return;
   // Скасування і повтор. Беремо фізичну клавішу (code), щоб працювало і на українській розкладці.
   if ((e.ctrlKey || e.metaKey) && !e.altKey) {
@@ -287,8 +352,8 @@ defineExpose({ fit, edit, toggleFullscreen });
 </script>
 
 <template>
-  <div ref="host" class="canvas" :class="{ linking: !!linkFrom }" data-testid="canvas" tabindex="0" :style="canvasVars" @keydown="onKeydown">
-    <MyceliumBackdrop calm embedded :paper="theme === 'paper'" />
+  <div ref="host" class="canvas" :class="{ linking: !!linkFrom, free }" data-testid="canvas" tabindex="0" :style="canvasVars" @keydown="onKeydown">
+    <MyceliumBackdrop calm embedded />
     <svg
       class="surface"
       role="group"
@@ -297,6 +362,8 @@ defineExpose({ fit, edit, toggleFullscreen });
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
+      @lostpointercapture="onPointerUp"
+      @contextmenu="free && $event.preventDefault()"
       @wheel.prevent="onWheel"
     >
       <g :transform="transform">
@@ -343,7 +410,7 @@ defineExpose({ fit, edit, toggleFullscreen });
           :key="n.id"
           class="node"
           :class="{ root: n.isRoot, selected: n.selected, folded: n.collapsed, source: n.id === linkFrom, targeting: !!linkFrom, dragging: carry?.active && carry.id === n.id }"
-          :transform="`translate(${n.rect.x + (carry?.active && carry.id === n.id ? carry.dx : 0)} ${n.rect.y + (carry?.active && carry.id === n.id ? carry.dy : 0)})`"
+          :transform="`translate(${n.rect.x + (carry?.active && !carry.translate && carry.id === n.id ? carry.dx : 0)} ${n.rect.y + (carry?.active && !carry.translate && carry.id === n.id ? carry.dy : 0)})`"
           role="button"
           tabindex="-1"
           :aria-label="n.text || 'без тексту'"
@@ -352,7 +419,7 @@ defineExpose({ fit, edit, toggleFullscreen });
           :data-node-id="n.id"
           @pointerdown="onNodeDown($event, n)"
           @click.stop="onNodeClick(n.id)"
-          @dblclick.stop="emit('toggle', n.id)"
+          @dblclick.stop="!justDragged && !linkFrom && emit('toggle', n.id)"
           @keydown.space.prevent="emit('select', n.id)"
         >
           <title>{{ n.text }}</title>
@@ -447,7 +514,8 @@ defineExpose({ fit, edit, toggleFullscreen });
 .link .pill rect { fill: var(--l-bg); stroke: var(--l-stroke); stroke-width: 1; }
 .link .pill text { fill: var(--l-ink); font-size: 11px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .canvas.linking .surface { cursor: crosshair; }
-.node.targeting { cursor: crosshair; }
+.free .node { cursor: grab; -webkit-touch-callout: none; }
+.free .node.targeting, .node.targeting { cursor: crosshair; }
 .node.source rect { stroke: var(--c-accent); stroke-width: 3; stroke-dasharray: 6 4; }
 .canvas.linking .node:not(.source):hover rect { stroke: var(--c-accent); stroke-width: 3; }
 .boundary path { stroke-width: 2; stroke-dasharray: 9 6; stroke-linecap: round; }
@@ -455,7 +523,7 @@ defineExpose({ fit, edit, toggleFullscreen });
 .edge { fill: none; stroke-linecap: round; }
 
 .node { cursor: pointer; outline: none; }
-.node rect { fill: var(--n-fill); stroke: var(--n-stroke); stroke-width: var(--n-sw); transition: stroke 0.12s; }
+.node rect { fill: var(--n-fill); stroke: var(--n-stroke); stroke-width: var(--n-sw); transition: stroke 240ms, fill 240ms; }
 .node .label { fill: var(--n-ink); font-size: var(--n-fs); font-weight: var(--n-fw); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .node:hover rect, .node:focus-visible rect { stroke: var(--c-accent); }
 .clip, .note-mark { pointer-events: none; }
