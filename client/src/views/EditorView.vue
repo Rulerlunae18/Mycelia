@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { light, rememberBog, usesBog } from '../appearance';
+import { mode } from '../appearance';
 import { ApiError, http } from '../api/http';
 import AttachmentPanel from '../components/AttachmentPanel.vue';
 import MapCanvas from '../components/MapCanvas.vue';
@@ -11,7 +11,7 @@ import NotePanel from '../components/NotePanel.vue';
 import { download, fileName, renderSvg, svgToPng, toMarkdown } from '../core/export';
 import { LAYOUTS, LAYOUT_NAMES } from '../core/layout';
 import { CATEGORIES, PRIORITIES } from '../core/marks';
-import { THEMES, THEME_NAMES } from '../core/theme';
+import { APP_THEME, THEMES, THEME_NAMES } from '../core/theme';
 import { useMapEditorStore } from '../stores/mapEditor';
 import { useTabsStore } from '../stores/tabs';
 
@@ -20,17 +20,8 @@ const router = useRouter();
 const store = useMapEditorStore();
 const tabs = useTabsStore();
 const error = ref('');
-const bog = ref(false);
-watch(() => store.map?.id, id => { bog.value = usesBog(id); }, { immediate: true });
-const canvasTheme = computed(() => light.value ? 'paper' : bog.value ? 'bog' : store.theme);
-function chooseTheme(name) {
-  run(async () => {
-    if (name !== 'bog') await store.setTheme(name);
-    bog.value = name === 'bog';
-    rememberBog(store.map.id, bog.value);
-    if (name !== 'paper') light.value = false;
-  });
-}
+const deletion = ref(null);
+const deleteDialog = ref(null);
 const optionsOpen = ref(false);
 const structureOpen = ref(false);
 const inspectorOpen = ref(true);
@@ -119,8 +110,7 @@ async function createTab() {
   creatingTab.value = true;
   try {
     await run(async () => {
-      const { map } = await http.post('/maps', { title: 'Нова карта' });
-      rememberBog(map.id, true);
+      const { map } = await http.post('/maps', { title: 'Нова карта', theme: APP_THEME });
       // Не перериваємо користувача, якщо він уже перейшов на іншу карту.
       if (route.fullPath === origin) {
         await router.push({ name: 'editor', params: { id: map.id } });
@@ -149,7 +139,7 @@ async function exportAs(kind) {
   const title = store.map.title;
   if (kind === 'md') return download(new Blob([toMarkdown(store.root, { links: store.links })], { type: 'text/markdown;charset=utf-8' }), fileName(title, 'md'));
   const svg = renderSvg(store.root, {
-    layout: store.layout, theme: canvasTheme.value, boundaries: store.boundaries, attachmentCounts: store.attachmentCounts, links: store.links,
+    layout: store.layout, theme: store.theme, mode: mode.value, boundaries: store.boundaries, attachmentCounts: store.attachmentCounts, links: store.links,
   });
   if (kind === 'svg') return download(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), fileName(title, 'svg'));
   return download(await svgToPng(svg), fileName(title, 'png'));
@@ -181,7 +171,8 @@ function removeSelected(id = store.selectedId) {
   const extra = node.size() - 1;
   const text = node.text || 'без тексту';
   const message = extra > 0 ? `Видалити «${text}» разом з ${extra} вкладеними?` : `Видалити «${text}»?`;
-  if (confirm(message)) run(() => store.remove(node.id));
+  deletion.value = { id, message };
+  deleteDialog.value.showModal();
 }
 </script>
 
@@ -192,6 +183,13 @@ function removeSelected(id = store.selectedId) {
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
 
     <template v-if="store.map">
+      <dialog ref="deleteDialog" aria-labelledby="delete-question" @close="deletion = null">
+        <form method="dialog">
+          <p id="delete-question">{{ deletion?.message }}</p>
+          <button class="btn" autofocus>Скасувати</button>
+          <button class="btn btn-danger" @click="run(() => store.remove(deletion.id))">Видалити</button>
+        </form>
+      </dialog>
       <div class="deck card" role="toolbar" aria-label="Налаштування карти">
         <button class="btn btn-small" :aria-expanded="structureOpen" @click="structureOpen = !structureOpen">Структура</button>
         <button v-if="store.selected" class="btn btn-small" :aria-expanded="inspectorOpen" @click="inspectorOpen = !inspectorOpen">Властивості</button>
@@ -211,8 +209,7 @@ function removeSelected(id = store.selectedId) {
 
         <label class="theme">
           <span class="muted">Тема</span>
-          <select :value="canvasTheme" aria-label="Тема" @change="chooseTheme($event.target.value)">
-            <option value="bog">Болото</option>
+          <select :value="store.theme" :disabled="store.savingTheme" aria-label="Тема" @change="run(() => store.setTheme($event.target.value))">
             <option v-for="name in THEME_NAMES" :key="name" :value="name">{{ THEMES[name].label }}</option>
           </select>
         </label>
@@ -243,7 +240,8 @@ function removeSelected(id = store.selectedId) {
         ref="canvas"
         :root="store.root"
         :layout="store.layout"
-        :theme="canvasTheme"
+        :theme="store.theme"
+        :mode="mode"
         :boundaries="store.boundaries"
         :attachment-counts="store.attachmentCounts"
         :selected-id="store.selectedId"
@@ -384,7 +382,7 @@ function removeSelected(id = store.selectedId) {
 
       <details class="card outline" open>
         <summary>Структура <span class="muted">змінити текст вузлів списком</span></summary>
-        <ul class="tree"><NodeItem v-if="store.root" :node="store.root" /></ul>
+        <ul class="tree"><NodeItem v-if="store.root" :node="store.root" @remove="removeSelected" /></ul>
         <p class="muted note">Клацни на текст, щоб змінити (Enter: зберегти, Esc: скасувати).</p>
       </details>
       </aside>
@@ -423,6 +421,10 @@ function removeSelected(id = store.selectedId) {
 }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 
+dialog { width: min(420px, 92vw); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; }
+dialog::backdrop { background: rgb(var(--deep-rgb) / .65); backdrop-filter: blur(4px); }
+dialog .btn + .btn { margin-left: 8px; }
+.editor > :is(.notice,.error) { position: absolute; z-index: 6; top: 65px; left: 50%; transform: translateX(-50%); padding: 10px 16px; width: max-content; max-width: 90vw; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); overflow-wrap: anywhere; }
 .notice { margin: 0 0 12px; font-family: var(--serif); font-style: italic; font-size: 1.15rem; color: var(--glow); }
 .hint { margin: 14px 2px 22px; font-size: 0.85rem; line-height: 1.7; color: var(--muted); }
 

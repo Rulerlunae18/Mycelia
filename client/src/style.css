@@ -1,30 +1,4 @@
-:root,
-:root[data-palette='wisp-bog'] {
-  --bg: #0a0713;
-  --bg-rgb: 10 7 19;
-  --halo: #3a1a5c;
-  --surface: #130d22;
-  --surface-2: #1c1432;
-  --border: #3b2a5e;
-  --deep-rgb: 5 3 12;
-  --panel-rgb: 20 13 38;
-
-  --ink: #f3eaff;
-  --text: #e0d4f5;
-  --soft: #b8a2e6;
-  --muted: #8574a8;
-
-  --glow: #b98cff;
-  --glow-rgb: 185 140 255;
-  --glow-hi: #d8bbff;
-  --accent: var(--glow);
-  --accent-ink: #14062a;
-  --spark: #fbf5ff;
-  --spark-rgb: 251 245 255;
-  --trail-rgb: 110 240 190;
-  --thread-rgb: 130 90 200;
-  --danger: #ff8fb0;
-
+:root {
   --line: rgb(var(--glow-rgb) / 0.22);
   --glass: rgb(var(--panel-rgb) / 0.78);
   --radius: 12px;
@@ -33,22 +7,12 @@
   color-scheme: dark;
 }
 
-/* «Ягоди»: лавандове світіння на зеленувато-чорному тлі (document.documentElement.dataset.palette = 'berry') */
-:root[data-palette='berry'] {
-  --bg: #121916; --bg-rgb: 18 25 22; --halo: #2a2542; --surface: #1a2420; --surface-2: #232f2a; --border: #34463d;
-  --deep-rgb: 12 12 20; --panel-rgb: 25 29 36;
-  --ink: #eaf2f1; --text: #e3ecea; --soft: #a8c0c0; --muted: #8199a0;
-  --glow: #b3a2ee; --glow-rgb: 179 162 238; --glow-hi: #cbbff7; --accent-ink: #15102a;
-  --spark: #ece7ff; --spark-rgb: 236 231 255; --trail-rgb: 196 184 245; --thread-rgb: 107 140 136;
-}
-
-/* Лісова: мятне світіння на темно-зеленому (dataset.palette = 'forest') */
-:root[data-palette='forest'] {
-  --bg: #0f1713; --bg-rgb: 15 23 19; --halo: #1b3a2a; --surface: #16221c; --surface-2: #1d2d25; --border: #2a4034;
-  --deep-rgb: 8 16 12; --panel-rgb: 20 32 26;
-  --ink: #e4f7ea; --text: #e6efe9; --soft: #b4cfbf; --muted: #8fa89a;
-  --glow: #7ee0a4; --glow-rgb: 126 224 164; --glow-hi: #94edb7; --accent-ink: #0a1f14;
-  --spark: #d2ffe6; --spark-rgb: 210 255 230; --trail-rgb: 190 247 214; --thread-rgb: 126 224 164;
+/* Не анімуємо геометрію SVG під час перетягування. */
+@media (prefers-reduced-motion: no-preference) {
+  :where(body, header, main, aside, dialog, form, textarea, p, label, h1, h2, a, span, .canvas,
+    .controls, .node-tools, .deck, .card, .seg, .hint, .item, .chip, .tab, .user, .node, svg :is(path, rect, text, circle)) {
+    transition: background-color 240ms, color 240ms, border-color 240ms, fill 240ms, stroke 240ms;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -102,7 +66,7 @@ select {
 }
 select:hover { border-color: rgb(var(--glow-rgb) / 0.5); }
 select:focus { outline: none; border-color: rgb(var(--glow-rgb) / 0.6); box-shadow: 0 0 0 3px rgb(var(--glow-rgb) / 0.12); }
-select option { background-color: var(--surface); color: #fff; }
+select option { background-color: var(--surface); color: var(--ink); }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -119,8 +83,8 @@ select option { background-color: var(--surface); color: #fff; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
 .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn-primary:hover { color: var(--accent-ink); background: var(--glow-hi); border-color: var(--glow-hi); box-shadow: 0 0 18px rgb(var(--glow-rgb) / 0.35); }
-.btn-danger { color: #d8aaa2; }
-.btn-danger:hover { color: #ff9f90; background: rgba(255, 110, 90, 0.12); border-color: rgba(255, 138, 120, 0.5); }
+.btn-danger { color: var(--danger); }
+.btn-danger:hover { color: var(--danger); background: rgba(255, 110, 90, 0.12); border-color: rgba(255, 138, 120, 0.5); }
 .btn-small { padding: 6px 11px; font-size: 0.875rem; }
 
 kbd {
@@ -134,18 +98,6 @@ kbd {
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; } }
 
-:root[data-mode='light'] {
-  color-scheme: light;
-  --bg: #e8ede3; --bg-rgb: 232 237 227; --halo: #d7e2cf;
-  --surface: #f7f8f1; --surface-2: #dde6d8; --border: #b8c6b3;
-  --deep-rgb: 239 244 234; --panel-rgb: 247 248 241;
-  --ink: #25362c; --text: #28382d; --soft: #415345; --muted: #566359;
-  --glow: #386048; --glow-rgb: 56 96 72; --glow-hi: #294e39;
-  --spark: #253f31; --spark-rgb: 37 63 49; --accent-ink: #ffffff;
-  --thread-rgb: 97 111 82; --trail-rgb: 157 103 36; --danger: #913c34;
-}
-:root[data-mode='light'] :is(.tab.active,.item:hover,select option) { background-color: var(--surface-2); color: var(--ink); }
-:root[data-mode='light'] :is(.item:hover .name,.brand:hover,.confirm-text) { color: var(--ink); }
-:root[data-mode='light'] :is(.remove,.btn-danger,.error) { color: #85392f; }
+:root[data-mode='light'] { color-scheme: light; }
 :root[data-mode='light'] .backdrop { opacity: .75; }
 :root[data-mode='light'] :is(.wordmark,.brand,.name,.page-title) { text-shadow: none; }

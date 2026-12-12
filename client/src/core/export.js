@@ -5,8 +5,8 @@ import { MapRenderer } from './render/MapRenderer.js';
 import { SvgFileBackend } from './render/SvgFileBackend.js';
 
 // Той самий рендерер, що малює полотно, але з бекендом, який збирає SVG-файл (Bridge)
-export function renderSvg(root, { layout, theme, boundaries = [], attachmentCounts = {}, links = [] } = {}) {
-  return new MapRenderer(new SvgFileBackend()).render(root, { layout, theme, boundaries, attachmentCounts, links });
+export function renderSvg(root, { layout, theme, mode, boundaries = [], attachmentCounts = {}, links = [] } = {}) {
+  return new MapRenderer(new SvgFileBackend()).render(root, { layout, theme, mode, boundaries, attachmentCounts, links });
 }
 
 // Ім'я файла з назви карти: без символів, заборонених у Windows, і без крапок на кінці

@@ -2,6 +2,14 @@ import { ThemeFactory } from './ThemeFactory.js';
 import { BoundaryStyle, CanvasStyle, EdgeStyle, LinkStyle, MarkStyle, NodeStyle } from './products.js';
 import { inkOn, withAlpha } from './contrast.js';
 
+const rgb = hex => hex.slice(1).match(/../g).map(c => parseInt(c, 16));
+const channels = hex => rgb(hex).join(' ');
+function mix(a, b, weight) {
+  const end = rgb(b);
+  return '#' + rgb(a).map((v, i) =>
+    Math.round(v + (end[i] - v) * weight).toString(16).padStart(2, '0')).join('');
+}
+
 // Спільна реалізація «з палітри»: конкретна тема лише називає себе і дає палітру.
 class PaletteTheme extends ThemeFactory {
   constructor(name, label, palette) {
@@ -51,6 +59,34 @@ class PaletteTheme extends ThemeFactory {
     });
   }
 
+  createInterfaceStyle() {
+    const { canvas, text, node, nodeBorder, accent, accentInk } = this.p;
+    const light = this.mode === 'light';
+    const surface = light ? node : mix(canvas, node, 0.52);
+    const spark = light ? mix(text, accent, 0.35) : mix(text, '#ffffff', 0.55);
+    return {
+      '--bg': canvas, '--bg-rgb': channels(canvas), '--halo': mix(canvas, accent, light ? 0.13 : 0.28),
+      '--surface': surface, '--surface-2': light ? mix(canvas, accent, 0.09) : node,
+      '--border': mix(canvas, nodeBorder, 0.68), '--panel-rgb': channels(surface),
+      '--deep-rgb': channels(light ? mix(canvas, node, 0.5) : mix(canvas, '#000000', 0.36)),
+      '--ink': text, '--text': mix(text, canvas, 0.05), '--soft': mix(text, accent, 0.48),
+      '--muted': mix(text, canvas, light ? 0.24 : 0.27),
+      '--glow': accent, '--glow-rgb': channels(accent), '--accent': accent, '--accent-ink': accentInk,
+      '--glow-hi': mix(accent, light ? '#000000' : '#ffffff', light ? 0.18 : 0.32),
+      '--spark': spark, '--spark-rgb': channels(spark),
+      '--danger': light ? '#963633' : '#ff9f90',
+    };
+  }
+
+  createMyceliumStyle() {
+    const { edge, link, accent } = this.p;
+    return {
+      '--thread-rgb': channels(mix(edge, accent, 0.2)), '--trail-rgb': channels(link),
+      '--pulse-rgb': channels(mix(link, '#ffffff', 0.22)),
+      '--pulse-head-rgb': channels(mix(link, '#ffffff', 0.8)),
+    };
+  }
+
   createCanvasStyle() {
     const { p } = this;
     return new CanvasStyle({ background: p.canvas, dot: p.dot, accent: p.accent, ink: p.text });
@@ -66,35 +102,42 @@ const LIGHT_MARKS = {
   priority: { low: '#64748b', normal: '#2f62d1', high: '#b45309', urgent: '#c81e1e' },
 };
 
-// «Ейва»: нічна Пандора. Бірюзове світіння вузлів і неоново-рожеві зв'язки, як флора, що світиться в темряві.
-export const BogTheme = new PaletteTheme('bog', 'Болото', {
-  canvas: '#0a0713', dot: 'rgba(185,140,255,.14)', node: '#1c1432', nodeBorder: '#6b5388',
-  text: '#f3eaff', accent: '#b98cff', accentInk: '#14062a', edge: '#9c82b8', link: '#91d6b4', ...DARK_MARKS,
-});
+// Дві незалежні фабрики на родину. Вибір режиму не мутує спільний екземпляр.
+function family(name, label, dark, light) {
+  const create = (mode, colors, marks) => {
+    const [canvas, node, nodeBorder, text, accent, accentInk, edge, link] = colors;
+    const palette = { canvas, node, nodeBorder, text, accent, accentInk, edge, link, dot: withAlpha(accent, 0.13), ...marks };
+    return Object.assign(new PaletteTheme(name, label, palette), { mode });
+  };
+  return { dark: create('dark', dark, DARK_MARKS), light: create('light', light, LIGHT_MARKS) };
+}
 
-export const EywaTheme = new PaletteTheme('eywa', 'Ейва', {
-  canvas: '#060d1a', dot: 'rgba(61, 245, 224, 0.13)', node: '#0c1b30', nodeBorder: '#1f4d63',
-  text: '#e3f9fc', accent: '#3df5e0', accentInk: '#021a1c', edge: '#2aa8b5', link: '#ff6bd6', ...DARK_MARKS,
-});
+// Полотно, вузол, рамка, текст, акцент, напис на акценті, гілка, додатковий зв'язок.
+export const families = {
+  bog: family('bog', 'Болото',
+    ['#0a0713', '#1c1432', '#6b5388', '#f3eaff', '#b98cff', '#14062a', '#9c82b8', '#91d6b4'],
+    ['#ede9f6', '#fbf9ff', '#baa9d1', '#332443', '#684496', '#ffffff', '#84699d', '#277258']),
+  eywa: family('eywa', 'Ейва',
+    ['#060d1a', '#0c1b30', '#1f4d63', '#e3f9fc', '#3df5e0', '#021a1c', '#2aa8b5', '#ff6bd6'],
+    ['#e0f3f4', '#f5fdfc', '#97c2c6', '#16323d', '#006964', '#ffffff', '#367f89', '#a22b80']),
+  berry: family('berry', 'Ягоди',
+    ['#161d1a', '#212d28', '#3b4e45', '#e8f1f0', '#b3a2ee', '#15102a', '#6b8c88', '#f0b87a'],
+    ['#e9efec', '#f9fcfa', '#b2bfc0', '#253532', '#664890', '#ffffff', '#597a77', '#965b22']),
+  forest: family('forest', 'Ліс',
+    ['#16221c', '#1d2d25', '#2f4a3b', '#e6efe9', '#7ee0a4', '#0a1f14', '#7ee0a4', '#f4c95d'],
+    ['#e1f0e6', '#f5fcf7', '#9cc5ae', '#173627', '#226440', '#ffffff', '#408661', '#95630a']),
+  paper: family('paper', 'Шавлія та бурштин',
+    ['#1c211a', '#2b3429', '#606e52', '#f4f3e6', '#b6ce9e', '#182315', '#a1b48a', '#edb565'],
+    ['#e8ede3', '#f7f8f1', '#aabda5', '#25362c', '#426549', '#ffffff', '#657e62', '#b7791f']),
+  ocean: family('ocean', 'Океан',
+    ['#0f1b2d', '#162a45', '#2d4a73', '#e4edf9', '#6cb4ff', '#06182e', '#6cb4ff', '#ffb454'],
+    ['#e4effa', '#f7fbff', '#a4bdd9', '#192e4b', '#235995', '#ffffff', '#407aaf', '#a25c12']),
+};
 
-// Родини: ейва (за замовчуванням), ягоди, ліс, папір світла, океан.
-// «Ягоди»: темна листя-палітра з лавандовим світінням; зв'язки теплі, щоб виділялись на холодному тлі.
-export const BerryTheme = new PaletteTheme('berry', 'Ягоди', {
-  canvas: '#161d1a', dot: 'rgba(179, 162, 238, 0.11)', node: '#212d28', nodeBorder: '#3b4e45',
-  text: '#e8f1f0', accent: '#b3a2ee', accentInk: '#15102a', edge: '#6b8c88', link: '#f0b87a', ...DARK_MARKS,
-});
-
-export const ForestTheme = new PaletteTheme('forest', 'Ліс', {
-  canvas: '#16221c', dot: 'rgba(126, 224, 164, 0.12)', node: '#1d2d25', nodeBorder: '#2f4a3b',
-  text: '#e6efe9', accent: '#7ee0a4', accentInk: '#0a1f14', edge: '#7ee0a4', link: '#f4c95d', ...DARK_MARKS,
-});
-
-export const PaperTheme = new PaletteTheme('paper', 'Шавлія та бурштин', {
-  canvas: '#e8ede3', dot: 'rgba(80, 102, 78, 0.14)', node: '#f7f8f1', nodeBorder: '#aabda5',
-  text: '#25362c', accent: '#426549', accentInk: '#ffffff', edge: '#657e62', link: '#b7791f', ...LIGHT_MARKS,
-});
-
-export const OceanTheme = new PaletteTheme('ocean', 'Океан', {
-  canvas: '#0f1b2d', dot: 'rgba(120, 180, 255, 0.12)', node: '#162a45', nodeBorder: '#2d4a73',
-  text: '#e4edf9', accent: '#6cb4ff', accentInk: '#06182e', edge: '#6cb4ff', link: '#ffb454', ...DARK_MARKS,
-});
+// Іменовані експорти для клієнтів без явного режиму.
+export const BogTheme = families.bog.dark;
+export const EywaTheme = families.eywa.dark;
+export const BerryTheme = families.berry.dark;
+export const ForestTheme = families.forest.dark;
+export const PaperTheme = families.paper.light;
+export const OceanTheme = families.ocean.dark;

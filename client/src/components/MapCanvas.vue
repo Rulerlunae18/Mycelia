@@ -13,6 +13,7 @@ const props = defineProps({
   root: { type: Object, required: true },
   layout: { type: String, default: 'radial' },
   selectedId: { type: String, default: null },
+  mode: String,
   theme: { type: String, default: 'eywa' },
   boundaries: { type: Array, default: () => [] },
   attachmentCounts: { type: Object, default: () => ({}) },
@@ -24,7 +25,7 @@ const emit = defineEmits(['select', 'toggle', 'move', 'rename', 'add-child', 'ad
 
 const renderer = new MapRenderer(new SvgSceneBackend());
 const scene = computed(() =>
-  renderer.render(props.root, { layout: props.layout, selectedId: props.selectedId, theme: props.theme, boundaries: props.boundaries, attachmentCounts: props.attachmentCounts, links: props.links, selectedLinkId: props.selectedLinkId }),
+  renderer.render(props.root, { layout: props.layout, selectedId: props.selectedId, theme: props.theme, mode: props.mode, boundaries: props.boundaries, attachmentCounts: props.attachmentCounts, links: props.links, selectedLinkId: props.selectedLinkId }),
 );
 
 // Фон і акценти полотна дає тема; решта стилів іде через CSS-змінні
@@ -288,7 +289,7 @@ defineExpose({ fit, edit, toggleFullscreen });
 
 <template>
   <div ref="host" class="canvas" :class="{ linking: !!linkFrom }" data-testid="canvas" tabindex="0" :style="canvasVars" @keydown="onKeydown">
-    <MyceliumBackdrop calm embedded :paper="theme === 'paper'" />
+    <MyceliumBackdrop calm embedded />
     <svg
       class="surface"
       role="group"
@@ -455,7 +456,7 @@ defineExpose({ fit, edit, toggleFullscreen });
 .edge { fill: none; stroke-linecap: round; }
 
 .node { cursor: pointer; outline: none; }
-.node rect { fill: var(--n-fill); stroke: var(--n-stroke); stroke-width: var(--n-sw); transition: stroke 0.12s; }
+.node rect { fill: var(--n-fill); stroke: var(--n-stroke); stroke-width: var(--n-sw); transition: stroke 240ms, fill 240ms; }
 .node .label { fill: var(--n-ink); font-size: var(--n-fs); font-weight: var(--n-fw); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .node:hover rect, .node:focus-visible rect { stroke: var(--c-accent); }
 .clip, .note-mark { pointer-events: none; }

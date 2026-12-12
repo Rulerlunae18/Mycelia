@@ -3,15 +3,19 @@ import { computed, watchEffect } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from './stores/auth';
  
-import { light } from './appearance';
+import { useMapEditorStore } from './stores/mapEditor';
+import { light, mode, createAppearance } from './appearance';
+const editor = useMapEditorStore();
 const auth = useAuthStore();
 const router = useRouter();
 const route = useRoute();
 // Екрани входу й реєстрації без шапки: там головне фон і форма
 const bare = computed(() => !!route.meta.bare);
-// Редактор карти ширший за решту сторінок: полотну потрібне місце
+// Під час завантаження іншої вкладки залишається остання активна палітра.
+const applyAppearance = createAppearance(document.documentElement);
 watchEffect(() => {
-  document.documentElement.dataset.mode = !light.value ? 'dark' : 'light';
+  const active = route.name === 'editor' && editor.map?.id === route.params.id;
+  applyAppearance(active ? editor.theme : null, mode.value);
 });
 const wide = computed(() => !!route.meta.wide);
 // перша літера пошти — для «вузла» поруч з email
@@ -24,7 +28,7 @@ async function logout() {
 </script>
  
 <template>
-  <Teleport v-if="!bare" to="body">
+  <Teleport to="body">
     <button class="appearance btn btn-small" :class="{ guest: bare }" :aria-label="light ? 'Темна тема' : 'Світла тема'" :title="light ? 'Темна тема' : 'Світла тема'" @click="light = !light">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
         <path v-if="light" d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z"/>
@@ -86,7 +90,7 @@ async function logout() {
   text-shadow: 0 0 4px rgb(var(--spark-rgb) / 0.35), 0 0 20px rgb(var(--glow-rgb) / 0.5);
   transition: text-shadow 0.3s, color 0.3s;
 }
-.brand:hover { color: #fff; text-decoration: none; text-shadow: 0 0 6px rgb(var(--spark-rgb) / 0.55), 0 0 28px rgb(var(--glow-rgb) / 0.8); }
+.brand:hover { color: var(--ink); text-decoration: none; text-shadow: 0 0 6px rgb(var(--spark-rgb) / 0.55), 0 0 28px rgb(var(--glow-rgb) / 0.8); }
 .brand:focus-visible { outline: 2px solid var(--glow); outline-offset: 4px; border-radius: 6px; }
  
 /* ── Користувач ── */
@@ -107,11 +111,11 @@ async function logout() {
   background: rgb(var(--glow-rgb) / 0.06); border: 1px solid rgb(var(--glow-rgb) / 0.22); border-radius: 9px; cursor: pointer;
   transition: color 0.2s, background 0.2s, border-color 0.2s;
 }
-.logout:hover { color: #ff9f90; background: rgba(255, 110, 90, 0.1); border-color: rgba(255, 138, 120, 0.45); }
+.logout:hover { color: var(--danger); background: rgba(255, 110, 90, 0.1); border-color: rgba(255, 138, 120, 0.45); }
 .logout:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
  
 /* шапка вирівняна по тій самій колонці, що й сторінка */
-.topbar.wide .bar { padding: 0 max(16px, calc((100% - 1208px) / 2)); }
+.topbar.wide .bar { padding: 0 max(64px, calc((100% - 1208px) / 2)) 0 max(16px, calc((100% - 1208px) / 2)); }
 .page.wide { max-width: 1240px; }
 
 /* відступ сторінки лишаємо малим: свій відступ задає кожна сторінка */

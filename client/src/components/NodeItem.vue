@@ -46,11 +46,7 @@ const addChild = () =>
     return child;
   });
 
-const remove = () => {
-  const count = props.node.size();
-  const msg = count > 1 ? `Видалити «${props.node.text}» разом з ${count - 1} вкладеними?` : `Видалити «${props.node.text}»?`;
-  if (confirm(msg)) guard(() => store.remove(props.node.id));
-};
+const emit = defineEmits(['remove']);
 </script>
 
 <template>
@@ -83,13 +79,13 @@ const remove = () => {
 
       <span class="actions">
         <button class="icon" aria-label="Додати вкладений вузол" title="Додати вкладений" @click="addChild">＋</button>
-        <button v-if="!node.isRoot" class="icon danger" aria-label="Видалити" title="Видалити" @click="remove">✕</button>
+        <button v-if="!node.isRoot" class="icon danger" aria-label="Видалити" title="Видалити" @click="emit('remove', node.id)">✕</button>
       </span>
     </div>
     <p v-if="error" class="error small" role="alert">{{ error }}</p>
 
     <ul v-if="!node.isLeaf && !node.collapsed">
-      <NodeItem v-for="child in node.children" :key="child.id" :node="child" />
+      <NodeItem v-for="child in node.children" :key="child.id" :node="child" @remove="emit('remove', $event)" />
     </ul>
   </li>
 </template>
@@ -110,6 +106,6 @@ ul { margin: 2px 0 0 7px; padding-left: 22px; border-left: 1px solid rgb(var(--g
 @media (hover: none) { .actions { opacity: 1; } }
 .icon { background: none; border: 0; color: var(--muted); cursor: pointer; font: inherit; padding: 3px 8px; border-radius: 8px; transition: color 0.2s, background 0.2s; }
 .icon:hover { color: var(--glow); background: rgb(var(--glow-rgb) / 0.1); }
-.icon.danger:hover { color: #ff9f90; background: rgba(255, 110, 90, 0.12); }
+.icon.danger:hover { color: var(--danger); background: rgba(255, 110, 90, 0.12); }
 .small { margin: 2px 0 0 30px; font-size: 0.8rem; }
 </style>

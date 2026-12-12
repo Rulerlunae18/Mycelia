@@ -25,6 +25,9 @@ export class ThemeFactory {
   /** selected: виділений зв'язок; @returns {import('./products').LinkStyle} */
   createLinkStyle(/* { selected } */) { return abstract('createLinkStyle'); }
 
+  createInterfaceStyle() { return abstract('createInterfaceStyle'); }
+  createMyceliumStyle() { return abstract('createMyceliumStyle'); }
+
   /** @returns {import('./products').CanvasStyle} */
   createCanvasStyle() { return abstract('createCanvasStyle'); }
 }

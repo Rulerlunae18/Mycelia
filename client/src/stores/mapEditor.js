@@ -5,6 +5,7 @@ import { http } from '../api/http';
 import { checkFile } from '../core/attachments';
 import { History } from '../core/history';
 import { DEFAULT_LAYOUT } from '../core/layout';
+import { usesBog, forgetBog } from '../appearance';
 import { getTheme } from '../core/theme';
 import { TreeNode } from '../core/TreeNode';
 
@@ -65,6 +66,7 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
     // Користувач міг уже перейти на іншу вкладку: пізня відповідь не має перезаписати нову карту
     if (token !== loadToken) return;
     const { nodes: rows, boundaries: areas = [], links: arrows = [], ...rest } = loaded;
+    if (usesBog(rest.id)) rest.theme = 'bog';
     map.value = rest;
     nodes.value = rows;
     boundaries.value = areas;
@@ -203,15 +205,21 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
     map.value.title = updated.title;
   }
 
+  const savingTheme = ref(false);
   async function setTheme(name) {
-    const previous = map.value.theme;
-    if (previous === name) return;
-    map.value.theme = name;
+    const target = map.value;
+    const previous = target.theme;
+    if (previous === name || savingTheme.value) return;
+    savingTheme.value = true;
+    target.theme = name;
     try {
-      await http.patch(`/maps/${map.value.id}`, { theme: name });
+      await http.patch(`/maps/${target.id}`, { theme: name });
+      forgetBog(target.id);
     } catch (err) {
-      map.value.theme = previous;
+      target.theme = previous;
       throw err;
+    } finally {
+      savingTheme.value = false;
     }
   }
 
@@ -524,7 +532,7 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
   }
 
   return {
-    map, nodes, boundaries, links, selectedLinkId, selectedLink, selectLink, addLink, setLinkLabel, removeLink, error, selectedId, root, layout, theme, selected,
+    map, nodes, boundaries, links, selectedLinkId, selectedLink, selectLink, addLink, setLinkLabel, removeLink, error, selectedId, root, layout, theme, savingTheme, selected,
     load, select, addChild, addChildAndSelect, addSiblingAndSelect, setLayout, setTheme, renameMap, patch, setNote, rename, toggleCollapsed, move, moveAndReveal, duplicate, copyBranch, cutBranch, pasteBranch, clipboardInfo, remove, undo, redo, historyState, uploadAttachments, removeAttachment, selectedAttachments, attachmentCounts, addBoundaryForBranch, renameBoundary, removeBoundary,
   };
 });

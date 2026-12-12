@@ -131,7 +131,7 @@ async function submit() {
   transition: color 0.2s;
 }
 .alt :deep(a):hover {
-  color: #5bc585;
+  color: var(--glow-hi);
   text-decoration: underline;
 }
 
