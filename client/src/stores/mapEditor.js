@@ -4,7 +4,8 @@ import { computed, ref } from 'vue';
 import { http } from '../api/http';
 import { checkFile } from '../core/attachments';
 import { History } from '../core/history';
-import { DEFAULT_LAYOUT } from '../core/layout';
+import { freeRects, hasPosition, positionsOf } from '../core/layout/free';
+import { DEFAULT_LAYOUT, LayoutContext } from '../core/layout';
 import { usesBog, forgetBog } from '../appearance';
 import { getTheme } from '../core/theme';
 import { TreeNode } from '../core/TreeNode';
@@ -54,6 +55,7 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
 
   async function load(mapId) {
     const token = ++loadToken;
+    await history.idle();
     error.value = '';
     map.value = null;
     nodes.value = [];
@@ -71,6 +73,7 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
     nodes.value = rows;
     boundaries.value = areas;
     links.value = arrows;
+    if (layout.value === 'free' && root.value) await fillMissing();
   }
 
   // Применяет список { id, parentId, order }, который возвращает сервер
@@ -82,7 +85,9 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
   }
 
   async function addChild(parentId, text = 'Нова ідея', index) {
-    const { node } = await http.post(base(), { parentId, text, index });
+    const draft = { id: Symbol('new'), parentId, text };
+    placeNew([draft]);
+    const { node } = await http.post(base(), { parentId, text, index, ...coordinates(draft) });
     nodes.value.push(node);
     return node;
   }
@@ -100,7 +105,7 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
 
   // ---- знімки для команд ----
   const rowOf = (n) => ({
-    id: n.id, parentId: n.parentId, text: n.text, collapsed: !!n.collapsed,
+    ...coordinates(n), id: n.id, parentId: n.parentId, text: n.text, collapsed: !!n.collapsed,
     style: n.style ?? null, category: n.category ?? null, priority: n.priority ?? null, note: n.note ?? null, order: n.order,
   });
 
@@ -118,6 +123,7 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
 
   // Відновлює вузли з відомими id (скасування видалення, повтор додавання)
   async function restoreRows(rows) {
+    placeNew(rows);
     const { nodes: created, changes } = await http.post(`${base()}/restore`, { nodes: rows });
     applyChanges(changes.filter((c) => !created.some((n) => n.id === c.id)));
     for (const n of created) {
@@ -127,6 +133,14 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
   }
 
   const record = (cmd) => history.execute(cmd);
+
+  // Після додавання користувач міг уперше ввімкнути «Вільну».
+  // Беремо позицію на момент скасування, щоб повтор відновив її дослівно.
+  async function undoAddition(rows) {
+    const positions = new Map(nodes.value.map(row => [row.id, coordinates(row)]));
+    for (const row of rows) Object.assign(row, positions.get(row.id));
+    await removeRaw(rows[0].id);
+  }
 
   // Додає дитину, розгортає згорнутого батька, щоб новий вузол був видимий,
   // і виділяє новий вузол: так можна додавати ідеї одну за одною.
@@ -144,7 +158,7 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
         if (expanded) await patchRaw(parentId, { collapsed: false });
       },
       undo: async () => {
-        await removeRaw(created.id);
+        await undoAddition(cmd.rows);
         if (expanded) await patchRaw(parentId, { collapsed: true });
       },
       redo: async () => {
@@ -178,7 +192,7 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
         siblings.forEach((n, i) => (n.order = i));
         cmd.rows = [rowOf(created)];
       },
-      undo: () => removeRaw(created.id),
+      undo: () => undoAddition(cmd.rows),
       redo: () => restoreRows(cmd.rows),
       focusId: () => created.id,
     };
@@ -187,17 +201,96 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
     return created;
   }
 
-  // Оптимістично: на екрані розкладка міняється одразу, а за помилки повертається назад
-  async function setLayout(name) {
-    const previous = map.value.layout;
-    if (previous === name) return;
-    map.value.layout = name;
-    try {
-      await http.patch(`/maps/${map.value.id}`, { layout: name });
-    } catch (err) {
-      map.value.layout = previous;
-      throw err;
+  const coordinates = row => hasPosition(row) ? { positionX: row.positionX, positionY: row.positionY } : {};
+
+  // Додавання, вставка й відновлення отримують позиції в тому самому POST.
+  function placeNew(rows) {
+    if (layout.value !== 'free' || rows.every(hasPosition)) return;
+    const rects = freeRects(TreeNode.fromFlat([...nodes.value, ...rows]));
+    for (const row of rows) {
+      if (hasPosition(row)) continue;
+      const { x, y } = rects.get(row.id);
+      Object.assign(row, { positionX: x, positionY: y });
     }
+  }
+
+  function updatePositions(positions) {
+    const byId = new Map(nodes.value.map(n => [n.id, n]));
+    for (const p of positions) {
+      const row = byId.get(p.id);
+      if (row) Object.assign(row, coordinates(p));
+    }
+  }
+
+  const savingLayout = ref(false);
+  async function fillMissing(activate = false) {
+    const target = map.value;
+    const missing = new Set(nodes.value.filter(n => !hasPosition(n)).map(n => n.id));
+    if (!missing.size) {
+      if (activate) await http.patch(`/maps/${target.id}`, { layout: 'free' });
+      return;
+    }
+    const seed = activate && missing.size === nodes.value.length
+      ? new LayoutContext(target.layout).compute(root.value).rects : undefined;
+    const positions = positionsOf(freeRects(root.value, { seed })).filter(p => missing.has(p.id));
+    await http.patch(`${base()}/positions`, { positions, ...(activate && { layout: 'free' }) });
+    if (target === map.value) updatePositions(positions);
+  }
+
+  async function setLayout(name) {
+    const target = map.value;
+    const previous = target.layout;
+    if (previous === name || savingLayout.value) return;
+    savingLayout.value = true;
+    try {
+      if (name === 'free') {
+        await history.idle();
+        if (target !== map.value) return;
+        await fillMissing(true);
+        target.layout = name;
+      } else {
+        target.layout = name;
+        await http.patch(`/maps/${target.id}`, { layout: name });
+      }
+    } catch (err) {
+      target.layout = previous;
+      throw err;
+    } finally {
+      savingLayout.value = false;
+    }
+  }
+
+  function positionNodes(id, positions, label = 'зміна положення вузлів') {
+    if (layout.value !== 'free' || !positions.length) return;
+    const url = `${base()}/positions`;
+    let before;
+    const save = async (next, rollback) => {
+      updatePositions(next);
+      try {
+        await http.patch(url, { positions: next });
+      } catch (err) {
+        updatePositions(rollback);
+        throw err;
+      }
+    };
+    return record({
+      label, focusId: () => id,
+      do() {
+        const rects = freeRects(root.value);
+        before = positions.map(({ id }) => {
+          const { x, y } = rects.get(id);
+          return { id, positionX: x, positionY: y };
+        });
+        return save(positions, before);
+      },
+      undo: () => save(before, positions),
+      redo: () => save(positions, before),
+    });
+  }
+
+  function resetPositions() {
+    const next = positionsOf(freeRects(root.value, { reset: true }));
+    return positionNodes(selectedId.value, next, 'скидання розташування');
   }
 
   async function renameMap(title) {
@@ -323,11 +416,12 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
         }
         rows = created.map((n) => rowOf(nodes.value.find((r) => r.id === n.id)));
       },
-      undo: () => removeRaw(rows[0].id),
+      undo: () => undoAddition(rows),
       redo: () => restoreRows(rows),
       focusId: () => rows[0].id,
     });
     selectedId.value = rows[0].id;
+    if (layout.value === 'free') await fillMissing();
     return nodes.value.find((n) => n.id === rows[0].id);
   }
 
@@ -367,7 +461,7 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
         if (reveal) await patchRaw(target.id, { collapsed: false });
       },
       undo: async () => {
-        await removeRaw(rows[0].id);
+        await undoAddition(rows);
         if (reveal) await patchRaw(target.id, { collapsed: true });
       },
       focusId: () => rows[0].id,
@@ -533,6 +627,6 @@ export const useMapEditorStore = defineStore('mapEditor', () => {
 
   return {
     map, nodes, boundaries, links, selectedLinkId, selectedLink, selectLink, addLink, setLinkLabel, removeLink, error, selectedId, root, layout, theme, savingTheme, selected,
-    load, select, addChild, addChildAndSelect, addSiblingAndSelect, setLayout, setTheme, renameMap, patch, setNote, rename, toggleCollapsed, move, moveAndReveal, duplicate, copyBranch, cutBranch, pasteBranch, clipboardInfo, remove, undo, redo, historyState, uploadAttachments, removeAttachment, selectedAttachments, attachmentCounts, addBoundaryForBranch, renameBoundary, removeBoundary,
+    load, select, addChild, addChildAndSelect, addSiblingAndSelect, setLayout, savingLayout, positionNodes, resetPositions, setTheme, renameMap, patch, setNote, rename, toggleCollapsed, move, moveAndReveal, duplicate, copyBranch, cutBranch, pasteBranch, clipboardInfo, remove, undo, redo, historyState, uploadAttachments, removeAttachment, selectedAttachments, attachmentCounts, addBoundaryForBranch, renameBoundary, removeBoundary,
   };
 });

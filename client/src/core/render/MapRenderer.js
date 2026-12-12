@@ -23,10 +23,10 @@ export class MapRenderer {
 
   // layout: назва розкладки, selectedId: виділений вузол, theme: назва теми
   // (стилі дає фабрика теми, Abstract Factory)
-  render(root, { layout, selectedId = null, theme, mode, boundaries = [], attachmentCounts = {}, links = [], selectedLinkId = null } = {}) {
+  render(root, { layout, selectedId = null, theme, mode, preview, boundaries = [], attachmentCounts = {}, links = [], selectedLinkId = null } = {}) {
     if (layout) this.layout.use(layout);
     const factory = getTheme(theme, mode);
-    const { rects, bounds } = this.layout.compute(root);
+    const { rects, bounds } = this.layout.compute(root, preview);
     const backend = this.backend;
     const nodes = [...visibleNodes(root)];
 

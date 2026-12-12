@@ -96,7 +96,7 @@ kbd {
 .muted { color: var(--muted); }
 
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition: none !important; } }
 
 :root[data-mode='light'] { color-scheme: light; }
 :root[data-mode='light'] .backdrop { opacity: .75; }

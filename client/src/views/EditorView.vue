@@ -145,6 +145,12 @@ async function exportAs(kind) {
   return download(await svgToPng(svg), fileName(title, 'png'));
 }
 
+async function resetPositions() {
+  await store.resetPositions();
+  await nextTick();
+  canvas.value?.fit();
+}
+
 async function run(action) {
   error.value = '';
   try {
@@ -192,21 +198,29 @@ function removeSelected(id = store.selectedId) {
       </dialog>
       <div class="deck card" role="toolbar" aria-label="Налаштування карти">
         <button class="btn btn-small" :aria-expanded="structureOpen" @click="structureOpen = !structureOpen">Структура</button>
-        <button v-if="store.selected" class="btn btn-small" :aria-expanded="inspectorOpen" @click="inspectorOpen = !inspectorOpen">Властивості</button>
+        <button v-if="store.selected" class="btn btn-small properties" :aria-expanded="inspectorOpen" @click="inspectorOpen = !inspectorOpen">Властивості</button>
         <button class="btn btn-small" aria-label="Гарячі клавіші" :aria-expanded="helpOpen" @click="helpOpen = !helpOpen">?</button>
-        <button class="btn btn-small options-trigger" :aria-expanded="optionsOpen" @click="optionsOpen = !optionsOpen">Інструменти</button>
-        <div class="options" :class="{ expanded: optionsOpen }">
-        <div class="seg" role="group" aria-label="Розкладка">
+        <div class="seg layouts" role="group" aria-label="Розкладка">
           <button
             v-for="name in LAYOUT_NAMES"
             :key="name"
             class="btn btn-small"
+            :data-layout="name"
+            :title="name === 'free' ? 'Перетягуйте вузли вільно. Shift — перемістити гілку' : undefined"
             :class="{ active: store.layout === name }"
             :aria-pressed="store.layout === name"
+            :disabled="store.savingLayout"
             @click="run(() => store.setLayout(name))"
           >{{ LAYOUTS[name].label }}</button>
         </div>
 
+        <button class="btn btn-small options-trigger" :aria-expanded="optionsOpen" @click="optionsOpen = !optionsOpen">Інструменти</button>
+        <div class="options" :class="{ expanded: optionsOpen }">
+        <button v-if="store.layout === 'free'" class="btn btn-small reset" title="Відновити двосторонню композицію" aria-label="Скинути розташування" @click="run(resetPositions)">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/>
+          </svg>Скинути
+        </button>
         <label class="theme">
           <span class="muted">Тема</span>
           <select :value="store.theme" :disabled="store.savingTheme" aria-label="Тема" @change="run(() => store.setTheme($event.target.value))">
@@ -264,10 +278,12 @@ function removeSelected(id = store.selectedId) {
         @paste="pasteNode"
         @undo="run(() => store.undo())"
         @redo="run(() => store.redo())"
+        @position="({ id, positions }) => run(() => store.positionNodes(id, positions))"
         @move="({ id, parentId, index }) => run(() => store.moveAndReveal(id, parentId, index))"
       />
       <p v-if="helpOpen" class="hint">
-        Колесо миші: масштаб · перетягни фон, щоб посунути карту · подвійний клік по вузлу згортає і розгортає гілку · тягни вузол на середину іншого, щоб зробити його дитиною, або на край, щоб змінити порядок.
+        Колесо миші: масштаб · перетягни фон, щоб посунути карту · подвійний клік по вузлу згортає і розгортає гілку · в автоматичних розкладках тягни вузол на середину іншого, щоб зробити його дитиною, або на край, щоб змінити порядок.
+        <br /><strong>Вільна розкладка.</strong> Перетягни будь-який вузол, навіть корінь. Щоб перемістити всю гілку, утримуй <kbd>Shift</kbd> або затримай палець на вузлі на пів секунди перед рухом. Ієрархія не зміниться. «Скинути» відновить двосторонню композицію.
         <br />Клавіші: <kbd>Tab</kbd> вкладений · <kbd>Enter</kbd> сусід · <kbd>F2</kbd> текст · <kbd>F</kbd> на весь екран · <kbd>L</kbd> зв'язати з іншим вузлом · <kbd>Delete</kbd> видалити · <kbd>Esc</kbd> зняти виділення · <kbd>Ctrl+C</kbd> <kbd>Ctrl+X</kbd> <kbd>Ctrl+V</kbd> копіювати, вирізати, вставити гілку · <kbd>Ctrl+Z</kbd> скасувати · <kbd>Ctrl+Shift+Z</kbd> повторити.
       </p>
 
@@ -474,12 +490,42 @@ dialog .btn + .btn { margin-left: 8px; }
 }
 .options { display: flex; align-items: center; gap: 10px; flex: 1; }
 .options-trigger { display: none; }
-@media(max-width:850px) {
+@media(max-width:1180px) {
   .options-trigger { display: inline-flex; }
-  .deck { gap: 4px; }
+  .deck { gap: 4px; overflow: visible; position: relative; z-index: 5; }
   .deck .btn-small { padding-inline: 7px; }
   .options { display: none; }
-  .options.expanded { position: absolute; z-index: 5; display: grid; justify-items: start; top: 56px; right: 8px; background: var(--surface); border: 1px solid var(--line); padding: 12px; border-radius: 8px; box-shadow: 0 6px 20px #0002; }
+  .options.expanded { position: absolute; z-index: 5; display: grid; justify-items: start; max-width: calc(100vw - 16px); max-height: 65dvh; overflow: auto; top: 56px; right: 8px; background: var(--surface); border: 1px solid var(--line); padding: 12px; border-radius: 8px; box-shadow: 0 6px 20px #0002; }
   .options .exports { margin: 0; }
+  .options .seg { flex-wrap: wrap; max-width: 100%; }
+}
+@media(max-width:540px) {
+  .deck { padding: 5px 4px; flex-wrap: wrap; }
+  .deck .btn-small { font-size: 0.8rem; padding-inline: 5px; }
+  .options.expanded { top: 100%; }
+  .deck .history { margin-left: auto; }
+  .deck .history button { min-width: 30px; }
+  .deck [aria-label="Гарячі клавіші"] { min-width: 32px; }
+  .deck .layouts { gap: 1px; }
+  .deck .layouts .btn { font-size: clamp(.73rem, 3.6vw, .85rem); padding-inline: 2px; }
+}
+@media(max-width:820px) {
+  .deck { flex-wrap: wrap; }
+  .deck .history { margin-left: auto; }
+  .layouts { order: 1; width: 100%; }
+  .layouts .btn { flex: 1 0 auto; }
+  .options.expanded { top: 100%; }
+  .editor { --panel-top: 112px; }
+  .inspector,.structure,.hint { top: var(--panel-top); max-height: calc(100% - var(--panel-top) - 64px); }
+  .editor > :is(.notice,.error) { top: var(--panel-top); }
+}
+@media(max-width:700px) {
+  .inspector { top: auto; max-height: 40%; }
+}
+@media(max-width:390px) {
+  .deck:has(.properties) .btn-small { font-size: .74rem; padding-inline: 3px; }
+}
+@media(max-width:345px) {
+  .editor:has(.properties) { --panel-top: 158px; }
 }
 </style>

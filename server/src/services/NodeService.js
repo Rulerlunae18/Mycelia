@@ -26,7 +26,7 @@ export class NodeService {
     return node;
   }
 
-  async create(ownerId, mapId, { parentId, text, index }) {
+  async create(ownerId, mapId, { parentId, text, index, positionX, positionY }) {
     const nodes = await this.#load(ownerId, mapId);
     if (nodes.length >= MAX_NODES_PER_MAP) {
       throw badRequest(`Ліміт вузлів на карті: ${MAX_NODES_PER_MAP}`);
@@ -35,7 +35,7 @@ export class NodeService {
 
     const siblings = childrenOf(nodes, parentId).map((n) => n.id);
     const position = clamp(index ?? siblings.length, 0, siblings.length);
-    const node = await this.nodes.create({ mapId, parentId, text, order: position });
+    const node = await this.nodes.create({ mapId, parentId, text, order: position, positionX, positionY });
 
     // Якщо вставили не в кінець, зсуваємо сусідів
     if (position < siblings.length) {
@@ -43,6 +43,14 @@ export class NodeService {
     }
     await this.maps.touch(mapId);
     return { ...node, order: position };
+  }
+
+  // Просторове переміщення ніколи не змінює parentId або порядок дітей.
+  async position(ownerId, mapId, { positions, layout }) {
+    const nodes = await this.#load(ownerId, mapId);
+    const ids = new Set(nodes.map(n => n.id));
+    if (positions.some(p => !ids.has(p.id))) throw notFound('Вузол не знайдено');
+    await this.nodes.savePositions(mapId, ownerId, positions, layout);
   }
 
   async update(ownerId, mapId, nodeId, patch) {

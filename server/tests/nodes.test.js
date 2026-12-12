@@ -231,3 +231,65 @@ describe('вузли: доступ', () => {
     expect(childTexts(nodes, rootId)).toEqual(['Секрет']);
   });
 });
+
+describe('вільні позиції', () => {
+  let app, agent, mapId, rootId, url, point;
+  beforeEach(async () => {
+    app = makeTestApp();
+    agent = await loggedInAgent(app);
+    ({ mapId, rootId } = await newMap(agent));
+    url = base(mapId) + '/positions';
+    point = { id: rootId, positionX: -23.5, positionY: 0 };
+  });
+
+  it('стара карта, перехід у free та збереження цілої гілки без зміни дерева', async () => {
+    const [root] = await fetchTree(agent, mapId);
+    expect(root).toMatchObject({ positionX: null, positionY: null });
+    const child = await addNode(agent, mapId, rootId, 'Дитина');
+    const positions = [point, { id: child.id, positionX: 25, positionY: 40 }];
+    await agent.patch(url).send({ positions, layout: 'free' }).expect(204);
+    const { body: { map } } = await agent.get('/api/maps/' + mapId);
+    expect(map.layout).toBe('free');
+    expect(map.nodes).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ...root, ...point }),
+      expect.objectContaining({ ...child, ...positions[1] }),
+    ]));
+    await agent.patch('/api/maps/' + mapId).send({ layout: 'tree' }).expect(200);
+    await agent.patch('/api/maps/' + mapId).send({ layout: 'free' }).expect(200);
+    expect(await fetchTree(agent, mapId)).toEqual(map.nodes);
+  });
+
+  it('перевіряє межі, числа, пари, унікальність та забороняє зміну структури', async () => {
+    for (const positions of [[], [point, point], [{ ...point, positionY: null }],
+      [{ ...point, positionX: '10' }], [{ ...point, positionY: 10000001 }],
+      [{ ...point, parentId: 'x' }], [{ id: rootId, positionY: 4 }]]) {
+      await agent.patch(url).send({ positions }).expect(400);
+    }
+    await agent.post(base(mapId)).send({ parentId: rootId, positionX: 1 }).expect(400);
+    await agent.post(base(mapId) + '/restore').send({
+      nodes: [{ parentId: rootId, id: 'r', text: '', order: 0, positionY: 1 }],
+    }).expect(400);
+  });
+
+  it('відкидає весь пакет із чужим вузлом або картою', async () => {
+    const other = await loggedInAgent(app, 'other@example.org');
+    const foreign = await newMap(other);
+    await request(app).patch(url).send({ positions: [point] }).expect(401);
+    await other.patch(url).send({ positions: [point] }).expect(404);
+    await agent.patch(url).send({ layout: 'free', positions: [point, { ...point, id: foreign.rootId }] }).expect(404);
+    const { body: { map } } = await agent.get('/api/maps/' + mapId);
+    expect(map.layout).toBe('bilateral');
+    expect(map.nodes[0].positionX).toBeNull();
+  });
+
+  it('координати переживають редагування, видалення та відновлення', async () => {
+    const data = { text: 'A', parentId: rootId, positionX: -1, positionY: 7.25 };
+    const { body: { node } } = await agent.post(base(mapId)).send(data).expect(201);
+    expect(node).toMatchObject(data);
+    const path = base(mapId) + '/' + node.id;
+    const updated = await agent.patch(path).send({ text: 'B' }).expect(200);
+    await agent.delete(path).expect(200);
+    await agent.post(base(mapId) + '/restore').send({ nodes: [updated.body.node] }).expect(201);
+    expect((await fetchTree(agent, mapId)).find(n => n.id === node.id)).toMatchObject({ ...data, text: 'B' });
+  });
+});

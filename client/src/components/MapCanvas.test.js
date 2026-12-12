@@ -48,8 +48,8 @@ describe('MapCanvas', () => {
     expect(html).toContain('folded');
   });
 
-  it('кожна з трьох розкладок рендериться без помилок', async () => {
-    for (const layout of ['radial', 'tree', 'bilateral', 'невідома']) {
+  it('кожна з чотирьох розкладок рендериться без помилок', async () => {
+    for (const layout of ['radial', 'tree', 'bilateral', 'free', 'невідома']) {
       const html = await render({ root: sample().root, layout });
       expect(html).toContain('<svg');
     }

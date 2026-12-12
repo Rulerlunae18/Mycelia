@@ -69,8 +69,8 @@ export function svgToPng(svg, { scale = 2 } = {}) {
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement('canvas');
-      canvas.width = Math.round(width * k);
-      canvas.height = Math.round(height * k);
+      canvas.width = Math.max(1, Math.round(width * k));
+      canvas.height = Math.max(1, Math.round(height * k));
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
       canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Не вдалося створити PNG'))), 'image/png');

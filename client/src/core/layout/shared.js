@@ -24,7 +24,7 @@ export function visibleLeafCount(node) {
 
 // Зсуває всі прямокутники так, щоб карта починалась з (padding, padding),
 // і повертає розміри всього полотна.
-export function normalize(rects, padding) {
+export function normalize(rects, padding, preserveOrigin = false) {
   if (!rects.size) return { rects, bounds: { width: padding * 2, height: padding * 2 } };
   let minX = Infinity;
   let minY = Infinity;
@@ -38,10 +38,13 @@ export function normalize(rects, padding) {
   }
   const dx = padding - minX;
   const dy = padding - minY;
+  const bounds = { width: maxX - minX + padding * 2, height: maxY - minY + padding * 2 };
+  // У вільному режимі змінюються лише межі для «Вписати» та експорту.
+  if (preserveOrigin) return { rects, bounds: { ...bounds, x: -dx, y: -dy } };
   const shifted = new Map();
   for (const [id, r] of rects) shifted.set(id, { ...r, x: r.x + dx, y: r.y + dy });
   return {
     rects: shifted,
-    bounds: { width: maxX - minX + padding * 2, height: maxY - minY + padding * 2 },
+    bounds,
   };
 }

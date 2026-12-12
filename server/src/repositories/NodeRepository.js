@@ -1,3 +1,5 @@
+import { notFound } from '../errors.js';
+
 export class NodeRepository {
   constructor(prisma) {
     this.prisma = prisma;
@@ -7,8 +9,27 @@ export class NodeRepository {
     return this.prisma.node.findMany({ where: { mapId }, orderBy: { order: 'asc' } });
   }
 
-  create({ mapId, parentId, text, order }) {
-    return this.prisma.node.create({ data: { mapId, parentId, text, order } });
+  create({ mapId, parentId, text, order, positionX, positionY }) {
+    return this.prisma.node.create({ data: { mapId, parentId, text, order, positionX, positionY } });
+  }
+
+  // Один параметризований UPDATE навіть для цілої карти. Зміна розкладки
+  // та updatedAt входять у ту саму транзакцію, що й координати.
+  savePositions(mapId, ownerId, positions, layout) {
+    return this.prisma.$transaction(async tx => {
+      await tx.mindMap.update({
+        where: { id: mapId, ownerId },
+        data: { updatedAt: new Date(), ...(layout && { layout }) },
+      });
+      const count = await tx.$executeRaw`
+        UPDATE "Node" AS n
+        SET "positionX" = p."positionX", "positionY" = p."positionY"
+        FROM jsonb_to_recordset(${JSON.stringify(positions)}::jsonb)
+          AS p(id text, "positionX" float8, "positionY" float8)
+        WHERE n.id = p.id AND n."mapId" = ${mapId}
+      `;
+      if (count !== positions.length) throw notFound('Вузол не знайдено');
+    });
   }
 
   // Масове створення вузлів із готовими id (спершу батьки, потім діти) однією транзакцією
